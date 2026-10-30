@@ -75,7 +75,8 @@ endif
         security test test-unit test-integration check db-upgrade db-downgrade \
         db-revision db-reset seed equs-load equs-silver refresh refresh-all resumen \
         close report powerbi powerbi-down frontend-install frontend-check \
-        frontend-format frontend-dev chat-ui models-train models-show clean
+        frontend-format frontend-dev chat-ui models-train models-show \
+        models-bayes-train models-bayes-show clean
 
 # -----------------------------------------------------------------------------
 # Meta
@@ -268,6 +269,26 @@ models-show: ## List the energy baseline models in force
 		-p 127.0.0.1:$(MODELS_RELAY_PORT):5432 alpine/socat \
 		TCP-LISTEN:5432,fork,reuseaddr TCP:db:5432 >/dev/null
 	@trap 'docker stop $(MODELS_RELAY) >/dev/null' EXIT; $(MODELS_ENERGY) models show
+
+# The Bayesian counterparts (ADR 0013): the same rows through the same relay,
+# drawn with NUTS (nutpie by default; SAMPLER=pymc for PyMC's own, one process).
+# Needs the bayes and analytics extras. The posteriors go to BAYES_MODELS_DIR
+# (models/bayes), which git ignores; a model that did not converge is not stored.
+MODELS_BAYES_ENERGY = DATABASE_URL= POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=$(MODELS_RELAY_PORT) \
+	$(UV) run --extra bayes --extra analytics energy
+
+models-bayes-train: ## Train the Bayesian baseline models on the host [MODEL=key] [PRIORS=diffuse|tight] [SAMPLER=nutpie|pymc] [DRY_RUN=1] [NO_SENSITIVITY=1]
+	@docker run --rm -d --name $(MODELS_RELAY) --network $(MODELS_NETWORK) \
+		-p 127.0.0.1:$(MODELS_RELAY_PORT):5432 alpine/socat \
+		TCP-LISTEN:5432,fork,reuseaddr TCP:db:5432 >/dev/null
+	@trap 'docker stop $(MODELS_RELAY) >/dev/null' EXIT; \
+		$(MODELS_BAYES_ENERGY) models bayes train $(if $(MODEL),--model $(MODEL)) \
+		$(if $(PRIORS),--priors $(PRIORS)) $(if $(SAMPLER),--sampler $(SAMPLER)) \
+		$(if $(filter 1 yes true,$(NO_SENSITIVITY)),--no-sensitivity) \
+		$(if $(filter 1 yes true,$(DRY_RUN)),--dry-run)
+
+models-bayes-show: ## List the Bayesian baseline models in force (reads BAYES_MODELS_DIR only)
+	@$(UV) run energy models bayes show
 
 # -----------------------------------------------------------------------------
 # Housekeeping

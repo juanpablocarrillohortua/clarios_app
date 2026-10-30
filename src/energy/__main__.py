@@ -18,7 +18,8 @@ Responsibility:
     dataset specs as the API does when it starts, and ``drafts purge``, which
     removes the web app's abandoned drafts, and ``models train`` and ``models
     show``, which train the energy baseline models the web app shows and list
-    the ones in force (ADR 0012). The other commands are
+    the ones in force (ADR 0012), with ``models bayes train`` and ``models
+    bayes show`` for their Bayesian counterparts (ADR 0013). The other commands are
     placeholders for the phase named in each, and are not registered until they
     are built.
 
@@ -56,6 +57,13 @@ import typer
 from energy.core.logging import configure_from_settings
 from energy.core.settings import get_settings
 from energy.domain.baseline_models import SPECS, ModelKey, describe_model
+from energy.domain.bayesian_models import (
+    DIFFUSE,
+    PRIOR_SETS,
+    SamplerName,
+    SamplingSettings,
+    describe_bayesian_model,
+)
 from energy.domain.equs_gold import (
     COLUMN_H_FIELDS,
     REPORT_SOURCES,
@@ -73,6 +81,11 @@ from energy.domain.exceptions import (
 from energy.domain.landing import DEFAULT_PLANT_CODE, LANDING_SOURCES, parse_sheet_spec
 from energy.domain.reporting import describe_reader
 from energy.pipelines.flows.baseline_models import current_models, train_models
+from energy.pipelines.flows.bayesian_models import (
+    current_bayesian_models,
+    store_bayesian_models,
+    train_bayesian_models,
+)
 from energy.pipelines.flows.dataset_specs import read_dataset_specs
 from energy.pipelines.flows.drafts_purge import purge_drafts
 from energy.pipelines.flows.equs_bronze_load import (
@@ -878,6 +891,99 @@ def _model_key(value: str) -> ModelKey:
         raise InvalidPeriodError(f"--model takes one of: {_MODEL_KEYS}", value=value) from None
 
 
+_PRIOR_SETS = ", ".join(PRIOR_SETS)
+_SAMPLERS = ", ".join(item.value for item in SamplerName)
+
+
+def models_bayes_train(
+    model: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--model",
+            help=f"Train only this model (repeatable): {_MODEL_KEYS}. Default: all.",
+        ),
+    ] = None,
+    priors: Annotated[
+        str, typer.Option("--priors", help=f"The prior set: {_PRIOR_SETS}.")
+    ] = DIFFUSE,
+    sampler: Annotated[
+        str,
+        typer.Option(
+            "--sampler",
+            help=f"The NUTS implementation: {_SAMPLERS}. pymc runs on one process.",
+        ),
+    ] = SamplerName.NUTPIE.value,
+    draws: Annotated[int, typer.Option("--draws", min=100, help="Kept draws per chain.")] = 1000,
+    tune: Annotated[int, typer.Option("--tune", min=100, help="Warm-up steps per chain.")] = 1000,
+    sensitivity: Annotated[
+        bool,
+        typer.Option(
+            "--sensitivity/--no-sensitivity",
+            help="Fit the final window again with the tight priors.",
+        ),
+    ] = True,
+    data_dir: Annotated[
+        Path | None,
+        typer.Option(
+            "--data-dir",
+            help="The folder of the energy workbooks. Default: ENERGY_DATA_DIR.",
+            file_okay=False,
+        ),
+    ] = None,
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Train and validate, and store nothing.")
+    ] = False,
+) -> None:
+    """Train the Bayesian counterparts of the baseline models, and store them on disk.
+
+    Reads the same rows as `models train`, refits the least-squares model on
+    them for the comparison, draws each posterior with NUTS (4 chains, fixed
+    seed) on the same window and the same one-step folds, and stores the
+    NetCDF posterior and its summary in BAYES_MODELS_DIR. A model whose
+    chains did not converge is reported and nothing is stored (exit 1).
+    Needs the bayes and analytics extras.
+    """
+    try:
+        keys = [_model_key(value) for value in model] if model else None
+        chosen = _choice(sampler, [item.value for item in SamplerName], "--sampler")
+        settings = SamplingSettings(sampler=SamplerName(chosen), draws=draws, tune=tune)
+        fits = train_bayesian_models(
+            keys, priors=priors, sampling=settings, sensitivity=sensitivity, data_dir=data_dir
+        )
+    except EnergyError as error:
+        raise _stop(error) from error
+    for fit in fits:
+        for line in describe_bayesian_model(fit.model):
+            typer.echo(line)
+    if dry_run:
+        converged = all(fit.model.converged for fit in fits)
+        typer.echo(f"{len(fits)} model(s) trained, not stored (dry run).")
+        if not converged:
+            typer.secho("error: the chains did not converge", err=True, fg=typer.colors.RED)
+            raise typer.Exit(code=EXIT_INVALID)
+        return
+    try:
+        stored = store_bayesian_models(fits)
+    except EnergyError as error:
+        raise _stop(error) from error
+    for item in stored:
+        typer.echo(f"{item.spec.key.value}: stored as {item.audit_file}")
+    typer.echo(f"{len(stored)} model(s) trained and stored.")
+
+
+def models_bayes_show() -> None:
+    """List the Bayesian baseline models in force, with their posteriors and diagnostics."""
+    try:
+        models = current_bayesian_models()
+    except EnergyError as error:
+        raise _stop(error) from error
+    if not models:
+        typer.echo("No Bayesian model has been trained: run `energy models bayes train`.")
+    for item in models:
+        for line in describe_bayesian_model(item):
+            typer.echo(line)
+
+
 def build_app() -> typer.Typer:
     """Build the Typer application with every implemented command.
 
@@ -943,6 +1049,14 @@ def build_app() -> typer.Typer:
     )
     models.command("train")(models_train)
     models.command("show")(models_show)
+    bayes = typer.Typer(
+        help="The Bayesian counterparts of the baseline models (ADR 0013): train "
+        "them with NUTS, and list the ones in force.",
+        no_args_is_help=True,
+    )
+    bayes.command("train")(models_bayes_train)
+    bayes.command("show")(models_bayes_show)
+    models.add_typer(bayes, name="bayes")
     app.add_typer(models, name="models")
     return app
 

@@ -71,6 +71,15 @@ analytics = [
     "statsmodels>=0.14",
     "shap>=0.46",
 ]
+# The Bayesian counterparts of the energy baseline models (ADR 0013), trained on
+# the host only: no image installs this extra. nutpie is the NUTS sampler, since
+# PyTensor finds no C compiler on Windows; h5netcdf writes the posterior's NetCDF.
+bayes = [
+    "pymc>=6.3",
+    "nutpie>=0.16",
+    "arviz>=1.3",
+    "h5netcdf[h5py]>=1.6",
+]
 # The assistant's development page (`make chat-ui`), run on the host only.
 chat-ui = [
     "streamlit>=1.40",
@@ -115,6 +124,12 @@ packages = ["src/energy"]
 
 [tool.uv]
 package = true
+# pymc 6.3 declares cachetools<7, which would lower the runtime pin prefect uses
+# (7.2.0) for the whole lock. The override keeps prefect's own range and lifts
+# pymc's bound, so locking the host-only `bayes` extra changes no runtime pin.
+# pymc imports only LRUCache and cachedmethod; its sampling was checked with
+# cachetools 7.2.0 (2026-10-29, ADR 0013).
+override-dependencies = ["cachetools>=5.3,<8"]
 
 # =============================================================================
 # Alembic
@@ -244,6 +259,14 @@ module = [
     "statsmodels.*",
     "sklearn.*",
     "testcontainers.*",
+    # The `bayes` extra (ADR 0013): untyped, or absent where the extra is not
+    # installed (CI, the images).
+    "arviz.*",
+    "nutpie.*",
+    "pymc.*",
+    "pytensor.*",
+    "scipy.*",
+    "xarray.*",
 ]
 ignore_missing_imports = true
 

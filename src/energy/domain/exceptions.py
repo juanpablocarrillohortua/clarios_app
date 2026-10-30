@@ -220,6 +220,18 @@ class DataQualityError(EnergyError):
     code = "data_quality_error"
 
 
+class ConvergenceError(DataQualityError):
+    """Raised when a Bayesian model's chains did not converge, so it is not stored.
+
+    R-hat, the effective sample size or the divergences of the final fit, a
+    validation fold or the sensitivity fit failed their thresholds
+    (``energy.domain.bayesian_models``). Nothing is stored and the model in
+    force stays: a posterior that did not converge is not a posterior.
+    """
+
+    code = "not_converged"
+
+
 class SchemaValidationError(DataQualityError):
     """Raised when a dataframe fails its Pandera contract.
 
@@ -367,6 +379,17 @@ class ModelNotTrainedError(EntityNotFoundError):
     """
 
     code = "model_not_trained"
+
+
+class PosteriorUnavailableError(RepositoryError):
+    """Raised when a stored Bayesian model cannot be served as it was trained.
+
+    Its summary or its NetCDF file is missing, unreadable, or does not match
+    the SHA-256 its pointer (``current.json``) records. The API answers 503:
+    the files must be restored or the model trained again.
+    """
+
+    code = "posterior_unavailable"
 
 
 class CommitCountMismatchError(RepositoryError):
@@ -567,6 +590,7 @@ __all__ = [
     "CommitRefusedError",
     "ConfigurationError",
     "ContentHashMismatchError",
+    "ConvergenceError",
     "CurrentVersionChangedError",
     "DataQualityError",
     "DatabaseUnavailableError",
@@ -599,6 +623,7 @@ __all__ = [
     "OriginalMissingError",
     "PermissionDeniedError",
     "PipelineError",
+    "PosteriorUnavailableError",
     "QuarantinedRowsError",
     "QueryFailedError",
     "QueryRefusedError",

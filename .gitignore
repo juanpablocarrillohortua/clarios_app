@@ -200,6 +200,9 @@ htmlcov/
 # Local data landing zone and generated fixtures. The modules that build the
 # synthetic test files are code and are committed; what they generate is not.
 data/
+# The Bayesian models' posteriors, summaries and figures (ADR 0013): trained
+# on the host, mounted into the api container, never committed.
+/models/
 tests/fixtures/*
 !tests/fixtures/.gitkeep
 !tests/fixtures/*.py

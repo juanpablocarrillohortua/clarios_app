@@ -272,6 +272,10 @@ class DataSettings(BaseSettings):
     config_dir: Path = Field(default=Path("config"), validation_alias="CONFIG_DIR")
     #: The plant's energy workbooks, which the baseline models are trained on.
     energy_data_dir: Path = Field(default=Path("data"), validation_alias="ENERGY_DATA_DIR")
+    #: The Bayesian baseline models: their NetCDF posteriors and summaries (ADR 0013).
+    bayes_models_dir: Path = Field(
+        default=Path("models/bayes"), validation_alias="BAYES_MODELS_DIR"
+    )
 
     @field_validator("canonical_timezone")
     @classmethod

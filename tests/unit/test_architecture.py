@@ -60,6 +60,7 @@ COMPOSITION_ROOTS: dict[str, frozenset[str]] = {
 # failing. Only the extras' own adapters belong here.
 OPTIONAL_EXTRAS: dict[str, tuple[str, ...]] = {
     "energy.adapters.sklearn_baseline_trainer": ("sklearn", "statsmodels"),
+    "energy.adapters.pymc_bayesian_trainer": ("pymc", "nutpie", "arviz"),
 }
 
 

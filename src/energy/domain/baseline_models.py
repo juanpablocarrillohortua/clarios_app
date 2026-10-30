@@ -466,6 +466,19 @@ def _checked(spec: ModelSpec, inputs: Mapping[str, float]) -> dict[str, float]:
     return values
 
 
+def checked_inputs(spec: ModelSpec, inputs: Mapping[str, float]) -> dict[str, float]:
+    """The values entered for a forecast, checked, with the derived variables added.
+
+    The checks of :func:`forecast`, for the Bayesian counterparts of these
+    models (``energy.domain.bayesian_models``), which take the same values.
+
+    Raises:
+        InvalidForecastInputError: for an unknown, missing, non-finite, binary
+            other than 0 or 1, or out-of-range value.
+    """
+    return _checked(spec, inputs)
+
+
 def forecast(model: BaselineModel, inputs: Mapping[str, float]) -> Forecast:
     """Evaluate a model's equation for the values a person entered.
 
@@ -605,6 +618,7 @@ __all__ = [
     "ModelMetrics",
     "ModelSpec",
     "Term",
+    "checked_inputs",
     "default_inputs",
     "describe_model",
     "equation",
