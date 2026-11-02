@@ -970,7 +970,7 @@ def describe_bayesian_model(model: BayesianModel) -> list[str]:
         f"  coverage: 94 % interval {model.metrics.coverage_94:.1%}, "
         f"90 % interval {model.metrics.coverage_90:.1%}, OLS 90 % band "
         f"{model.metrics.ml_coverage_90:.1%}",
-        "  residual ACF lags 1-7: "
+        f"  residual ACF lags 1-{len(model.residuals.acf[:7])}: "
         + ", ".join(f"{value:+.2f}" for value in model.residuals.acf[:7])
         + f" (band +/-{model.residuals.band:.2f}); Ljung-Box({model.residuals.ljung_box_lags}) "
         f"p {model.residuals.ljung_box_p:.3g}",
