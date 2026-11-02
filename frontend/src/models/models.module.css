@@ -450,6 +450,19 @@
   background-color: color-mix(in srgb, var(--ce-error) 12%, transparent);
 }
 
+/* A check's verdict beside its value: the mark carries the meaning, the colour repeats it. */
+.mark {
+  font-weight: 700;
+}
+
+.mark[data-passed="true"] {
+  color: var(--ce-success);
+}
+
+.mark[data-passed="false"] {
+  color: var(--ce-error);
+}
+
 /* The residuals' autocorrelation: bars, and the ±1.96/√n band dashed. */
 .acfBar {
   fill: var(--ce-chart-2);

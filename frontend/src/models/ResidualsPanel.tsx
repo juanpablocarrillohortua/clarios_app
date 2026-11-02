@@ -2,14 +2,16 @@
 // next: one bar per lag of the residuals' autocorrelation, between dashed
 // lines at ±1.96/√n, with the Ljung-Box test under it. Beside it, how often
 // the real consumption fell inside the validation's intervals, and a note on
-// what autocorrelated errors do to those intervals. Every value is the
-// API's; the app compares none of them with a limit.
+// what autocorrelated errors do to those intervals. Every value and every
+// verdict (Ljung-Box, each interval's coverage) is the API's, shown as a
+// mark with a sentence; the app compares none of them with a limit.
 import { Grid, Stack, Text, Title } from "@mantine/core";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { BayesMetrics, Residuals } from "../api/bayesianModels";
 import { Panel } from "../components/Panel";
+import { CheckMark } from "./CheckMark";
 import { formatNumber, formatP, formatShare } from "./format";
 import classes from "./models.module.css";
 import { linear } from "./svgPaths";
@@ -135,12 +137,22 @@ export function ResidualsPanel({ residuals, metrics, unit }: ResidualsPanelProps
             <Text size="xs" c="var(--ce-text-muted)">
               {t("models.bayes.residuals.explain", { band })}
             </Text>
-            <Text size="sm" c="var(--ce-text-secondary)" className={classes.numbers}>
+            <Text
+              size="sm"
+              c="var(--ce-text-secondary)"
+              className={classes.numbers}
+              data-testid="ljung-box"
+            >
               {t("models.bayes.residuals.ljungBox", {
                 lags: residuals.ljung_box_lags,
                 p: formatP(residuals.ljung_box_p),
               })}{" "}
-              {t("models.bayes.residuals.reading")}
+              <CheckMark passed={residuals.independent} />{" "}
+              {t(
+                residuals.independent
+                  ? "models.bayes.residuals.independent"
+                  : "models.bayes.residuals.dependent",
+              )}
             </Text>
           </Stack>
         </Grid.Col>
@@ -157,6 +169,27 @@ export function ResidualsPanel({ residuals, metrics, unit }: ResidualsPanelProps
                 ml: formatShare(metrics.ml_coverage_90),
               })}
             </Text>
+            {metrics.coverage_checks.map((check) => (
+              <Stack gap={2} key={check.mass} data-testid="coverage-check">
+                <Text size="sm" c="var(--ce-text-secondary)" className={classes.numbers}>
+                  {t("models.bayes.residuals.coverageLine", {
+                    mass: formatNumber(check.mass * 100, 0),
+                    share: formatShare(check.share),
+                    low: formatShare(check.low),
+                    high: formatShare(check.high),
+                    count: check.periods,
+                  })}{" "}
+                  <CheckMark passed={check.passed} />
+                </Text>
+                {check.side !== null && (
+                  <Text size="sm" className={classes.densityNote}>
+                    {t(`models.bayes.residuals.coverageFail.${check.side}`, {
+                      mass: formatNumber(check.mass * 100, 0),
+                    })}
+                  </Text>
+                )}
+              </Stack>
+            ))}
             <Text size="sm" c="var(--ce-text-secondary)" className={classes.numbers}>
               {t("models.bayes.residuals.width", {
                 width: formatNumber(metrics.mean_width_94, 0),

@@ -48,3 +48,8 @@ export function featureEffect(t: TFunction, name: string, value: string): string
 export function ppcStatisticName(t: TFunction, name: string): string {
   return text(t, `models.bayes.ppc.names.${name}`, name);
 }
+
+/** Why a statistic of the predictive check failed, in a sentence; empty for one es.json lacks. */
+export function ppcFailure(t: TFunction, name: string, side: string, periods: string): string {
+  return text(t, `models.bayes.ppc.fail.${name}.${side}`, "", { periods });
+}

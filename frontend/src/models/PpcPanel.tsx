@@ -2,18 +2,21 @@
 // like the data it learned from? A chart of the real consumption's
 // distribution (a line) over where 94 % of the simulated ones fall (a band)
 // and their mean (dashed); then four statistics side by side, the real one,
-// the simulated mean and range, and the Bayesian p. Every curve and figure is
-// the API's.
+// the simulated mean and range, the Bayesian p and its verdict, with one
+// sentence for each statistic the model does not reproduce. Every curve,
+// figure and verdict is the API's.
 import { Stack, Table, Text, Title } from "@mantine/core";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Ppc } from "../api/bayesianModels";
+import type { Granularity } from "../api/models";
 import { Panel } from "../components/Panel";
+import { CheckMark } from "./CheckMark";
 import { formatNumber } from "./format";
 import classes from "./models.module.css";
 import { linear, pathThrough } from "./svgPaths";
-import { ppcStatisticName } from "./texts";
+import { ppcFailure, ppcStatisticName } from "./texts";
 
 export const PPC_WIDTH = 480;
 export const PPC_HEIGHT = 180;
@@ -40,10 +43,20 @@ export function ppcGeometry(density: Ppc["density"]) {
   };
 }
 
-export function PpcPanel({ ppc, unit }: { ppc: Ppc; unit: string }) {
+interface PpcPanelProps {
+  ppc: Ppc;
+  unit: string;
+  granularity: Granularity;
+}
+
+export function PpcPanel({ ppc, unit, granularity }: PpcPanelProps) {
   const { t } = useTranslation();
   const titleId = useId();
   const geometry = ppcGeometry(ppc.density);
+  const periods = t(`models.bayes.ppc.periods.${granularity}`);
+  const failures = ppc.statistics.flatMap((statistic) =>
+    statistic.side === null ? [] : [ppcFailure(t, statistic.name, statistic.side, periods)],
+  );
 
   return (
     <Panel h="100%">
@@ -94,6 +107,7 @@ export function PpcPanel({ ppc, unit }: { ppc: Ppc; unit: string }) {
                 <Table.Th data-numeric>{t("models.bayes.ppc.replicated")}</Table.Th>
                 <Table.Th data-numeric>{t("models.bayes.ppc.range")}</Table.Th>
                 <Table.Th data-numeric>{t("models.bayes.ppc.p")}</Table.Th>
+                <Table.Th data-numeric>{t("models.bayes.ppc.result")}</Table.Th>
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -106,12 +120,20 @@ export function PpcPanel({ ppc, unit }: { ppc: Ppc; unit: string }) {
                     {formatNumber(statistic.replicated_low, 0)} –{" "}
                     {formatNumber(statistic.replicated_high, 0)}
                   </Table.Td>
-                  <Table.Td data-numeric>{formatNumber(statistic.p_value, 2)}</Table.Td>
+                  <Table.Td data-numeric>{formatNumber(statistic.p_value, 3)}</Table.Td>
+                  <Table.Td data-numeric>
+                    <CheckMark passed={statistic.passed} />
+                  </Table.Td>
                 </Table.Tr>
               ))}
             </Table.Tbody>
           </Table>
         </Table.ScrollContainer>
+        {failures.map((failure) => (
+          <Text size="sm" className={classes.densityNote} key={failure} data-testid="ppc-failure">
+            {failure}
+          </Text>
+        ))}
         <Text size="xs" c="var(--ce-text-muted)">
           {t("models.bayes.ppc.reading")}
         </Text>

@@ -43,13 +43,16 @@ from energy.api.schemas.responses import (
     BayesModelSummaryResponse,
     BayesParameterResponse,
     ConvergenceResponse,
+    CoverageCheckResponse,
     DiagnosticsResponse,
     DiagnosticThresholdsResponse,
     ErrorResponse,
     ForecastTermResponse,
     LooResponse,
     ModelMetricsResponse,
+    PpcDensityResponse,
     PpcResponse,
+    PpcStatisticResponse,
     PriorSetResponse,
     ResidualsResponse,
     SamplingResponse,
@@ -61,10 +64,13 @@ from energy.api.schemas.responses import (
 from energy.domain.baseline_models import default_inputs
 from energy.domain.bayesian_models import (
     CREDIBLE_MASS,
+    LJUNG_BOX_ALPHA,
     MAX_DIVERGENCES,
     MAX_R_HAT,
     MIN_ESS,
     ML_BAND_MASS,
+    PPC_P_HIGH,
+    PPC_P_LOW,
     SENSITIVITY_SHIFT_LIMIT,
     bayesian_equation,
 )
@@ -129,6 +135,10 @@ def _diagnostics(item: Diagnostics) -> DiagnosticsResponse:
         min_ess_bulk=item.min_ess_bulk,
         min_ess_tail=item.min_ess_tail,
         divergences=item.divergences,
+        r_hat_passed=item.r_hat_passed,
+        ess_bulk_passed=item.ess_bulk_passed,
+        ess_tail_passed=item.ess_tail_passed,
+        divergences_passed=item.divergences_passed,
         passed=item.passed,
         failures=item.failures(),
     )
@@ -242,9 +252,20 @@ def _detail(model: BayesianModel) -> BayesModelDetailResponse:
                 mean_width_94=model.metrics.mean_width_94,
                 mean_width_90=model.metrics.mean_width_90,
                 ml_coverage_90=model.metrics.ml_coverage_90,
+                coverage_checks=[
+                    CoverageCheckResponse.model_validate(check)
+                    for check in model.metrics.coverage_checks
+                ],
             ),
             "comparison": _comparison(model),
-            "ppc": PpcResponse.model_validate(model.ppc),
+            "ppc": PpcResponse(
+                statistics=[
+                    PpcStatisticResponse.model_validate(item) for item in model.ppc.statistics
+                ],
+                density=PpcDensityResponse.model_validate(model.ppc.density),
+                p_low=PPC_P_LOW,
+                p_high=PPC_P_HIGH,
+            ),
             "loo": LooResponse.model_validate(model.loo),
             "residuals": ResidualsResponse(
                 periods=list(residuals.periods),
@@ -255,6 +276,8 @@ def _detail(model: BayesianModel) -> BayesModelDetailResponse:
                 ljung_box_lags=residuals.ljung_box_lags,
                 ljung_box_stat=residuals.ljung_box_stat,
                 ljung_box_p=residuals.ljung_box_p,
+                ljung_box_alpha=LJUNG_BOX_ALPHA,
+                independent=residuals.independent,
             ),
             "sensitivity": _sensitivity(model),
             "timings": TimingsResponse.model_validate(model.timings),

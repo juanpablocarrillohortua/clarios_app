@@ -6,6 +6,9 @@
 import type { Api } from "./client";
 import type { Granularity, ModelMetrics } from "./models";
 
+/** Which way a check failed. */
+export type Side = "below" | "above";
+
 /** One Bayesian model in force. */
 export interface BayesModelSummary {
   key: string;
@@ -77,6 +80,11 @@ export interface Diagnostics {
   min_ess_bulk: number;
   min_ess_tail: number;
   divergences: number;
+  /** Each check against its threshold, judged by the API. */
+  r_hat_passed: boolean;
+  ess_bulk_passed: boolean;
+  ess_tail_passed: boolean;
+  divergences_passed: boolean;
   passed: boolean;
   failures: string[];
 }
@@ -95,6 +103,21 @@ export interface BayesMetrics {
   mean_width_94: number;
   mean_width_90: number;
   ml_coverage_90: number;
+  /** The 94 % and 90 % intervals' coverage, checked against their mass. */
+  coverage_checks: CoverageCheck[];
+}
+
+/** Whether an interval's coverage agrees with its mass over the validation periods. */
+export interface CoverageCheck {
+  mass: number;
+  share: number;
+  periods: number;
+  /** The range of shares that agree with the mass. */
+  low: number;
+  high: number;
+  passed: boolean;
+  /** When it does not: "below" (too narrow an interval) or "above" (too wide). */
+  side: Side | null;
 }
 
 export interface BayesComparison {
@@ -120,6 +143,10 @@ export interface PpcStatistic {
   replicated_high: number;
   /** The share of replicated data sets whose statistic is at least the observed one. */
   p_value: number;
+  /** Whether p lies within the check's range. */
+  passed: boolean;
+  /** When it does not: where the real value sits against the simulated ones. */
+  side: Side | null;
 }
 
 export interface Ppc {
@@ -131,6 +158,8 @@ export interface Ppc {
     replicated_low: number[];
     replicated_high: number[];
   };
+  p_low: number;
+  p_high: number;
 }
 
 export interface Loo {
@@ -157,6 +186,9 @@ export interface Residuals {
   ljung_box_lags: number;
   ljung_box_stat: number;
   ljung_box_p: number;
+  ljung_box_alpha: number;
+  /** Whether Ljung-Box finds no autocorrelation, judged by the API. */
+  independent: boolean;
 }
 
 export interface Sensitivity {

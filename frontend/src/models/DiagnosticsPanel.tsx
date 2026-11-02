@@ -2,14 +2,16 @@
 // the three checks (R-hat, ESS, divergences) against their limits, for the
 // final fit and for the worst fold of the validation. Under them, the
 // approximate cross-validation (LOO and WAIC, with the Pareto k counts) and
-// how far a tight prior moves the posterior. Whether a fit passed is the
-// API's verdict, shown as a mark and a word, never colour alone; the app
-// compares nothing with the limits itself.
+// how far a tight prior moves the posterior. Every verdict (each check, each
+// fit) is the API's, shown as a mark beside its value, never colour alone,
+// with one sentence for each check that failed; the app compares nothing
+// with the limits itself.
 import { Stack, Table, Text, Title } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 
 import type { BayesModelDetail, Diagnostics } from "../api/bayesianModels";
 import { Panel } from "../components/Panel";
+import { CheckMark } from "./CheckMark";
 import { formatNumber, formatTick } from "./format";
 import classes from "./models.module.css";
 
@@ -26,34 +28,59 @@ export function DiagnosticsBadge({ passed }: { passed: boolean }) {
   );
 }
 
+/** One convergence check: its key in es.json, its limit, and how to read it off a fit. */
+interface Row {
+  check: "rHat" | "essBulk" | "essTail" | "divergences";
+  limit: string;
+  value: (item: Diagnostics) => string;
+  passed: (item: Diagnostics) => boolean;
+}
+
 export function DiagnosticsPanel({ model }: { model: BayesModelDetail }) {
   const { t } = useTranslation();
   const { final, worst_fold: fold, failed_folds: failed, thresholds } = model.convergence;
   const passed = model.converged;
-  const rows: [string, string, (item: Diagnostics) => string][] = [
-    [
-      t("models.bayes.diagnostics.rHat"),
-      `≤ ${formatNumber(thresholds.max_r_hat, 2)}`,
-      (item) => formatNumber(item.max_r_hat, 3),
-    ],
-    [
-      t("models.bayes.diagnostics.essBulk"),
-      `≥ ${formatNumber(thresholds.min_ess, 0)}`,
-      (item) => formatNumber(item.min_ess_bulk, 0),
-    ],
-    [
-      t("models.bayes.diagnostics.essTail"),
-      `≥ ${formatNumber(thresholds.min_ess, 0)}`,
-      (item) => formatNumber(item.min_ess_tail, 0),
-    ],
-    [
-      t("models.bayes.diagnostics.divergences"),
-      `≤ ${formatNumber(thresholds.max_divergences, 0)}`,
-      (item) => formatNumber(item.divergences, 0),
-    ],
+  const rows: Row[] = [
+    {
+      check: "rHat",
+      limit: `≤ ${formatNumber(thresholds.max_r_hat, 2)}`,
+      value: (item) => formatNumber(item.max_r_hat, 3),
+      passed: (item) => item.r_hat_passed,
+    },
+    {
+      check: "essBulk",
+      limit: `≥ ${formatNumber(thresholds.min_ess, 0)}`,
+      value: (item) => formatNumber(item.min_ess_bulk, 0),
+      passed: (item) => item.ess_bulk_passed,
+    },
+    {
+      check: "essTail",
+      limit: `≥ ${formatNumber(thresholds.min_ess, 0)}`,
+      value: (item) => formatNumber(item.min_ess_tail, 0),
+      passed: (item) => item.ess_tail_passed,
+    },
+    {
+      check: "divergences",
+      limit: `≤ ${formatNumber(thresholds.max_divergences, 0)}`,
+      value: (item) => formatNumber(item.divergences, 0),
+      passed: (item) => item.divergences_passed,
+    },
   ];
-  const verdict = (item: Diagnostics) =>
-    `${item.passed ? PASS : FAIL} ${t(item.passed ? "models.bayes.diagnostics.passed" : "models.bayes.diagnostics.failed")}`;
+  const fits = [
+    { fit: t("models.bayes.diagnostics.fit.final"), item: final },
+    { fit: t("models.bayes.diagnostics.fit.fold"), item: fold },
+  ];
+  const failures = rows.flatMap((row) =>
+    fits
+      .filter(({ item }) => !row.passed(item))
+      .map(({ fit }) => t(`models.bayes.diagnostics.fail.${row.check}`, { fit })),
+  );
+  const verdict = (item: Diagnostics) => (
+    <>
+      <CheckMark passed={item.passed} />{" "}
+      {t(item.passed ? "models.bayes.diagnostics.passed" : "models.bayes.diagnostics.failed")}
+    </>
+  );
   const loo = model.loo;
   const sensitivity = model.sensitivity;
 
@@ -83,12 +110,15 @@ export function DiagnosticsPanel({ model }: { model: BayesModelDetail }) {
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
-              {rows.map(([name, limit, value]) => (
-                <Table.Tr key={name}>
-                  <Table.Td>{name}</Table.Td>
+              {rows.map(({ check, limit, value, passed: within }) => (
+                <Table.Tr key={check}>
+                  <Table.Td>{t(`models.bayes.diagnostics.${check}`)}</Table.Td>
                   <Table.Td data-numeric>{limit}</Table.Td>
-                  <Table.Td data-numeric>{value(final)}</Table.Td>
-                  <Table.Td data-numeric>{value(fold)}</Table.Td>
+                  {[final, fold].map((item, index) => (
+                    <Table.Td data-numeric key={index === 0 ? "final" : "fold"}>
+                      {value(item)} <CheckMark passed={within(item)} />
+                    </Table.Td>
+                  ))}
                 </Table.Tr>
               ))}
               <Table.Tr data-total>
@@ -100,6 +130,11 @@ export function DiagnosticsPanel({ model }: { model: BayesModelDetail }) {
             </Table.Tbody>
           </Table>
         </Table.ScrollContainer>
+        {failures.map((failure) => (
+          <Text size="sm" className={classes.densityNote} key={failure}>
+            {failure}
+          </Text>
+        ))}
         {failed.length > 0 && (
           <Text size="sm" className={classes.densityNote}>
             {t("models.bayes.diagnostics.failedFolds", {

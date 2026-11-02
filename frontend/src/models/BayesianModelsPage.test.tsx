@@ -88,6 +88,10 @@ const diagnostics = {
   min_ess_bulk: 4080,
   min_ess_tail: 2950,
   divergences: 0,
+  r_hat_passed: true,
+  ess_bulk_passed: true,
+  ess_tail_passed: true,
+  divergences_passed: true,
   passed: true,
   failures: [],
 };
@@ -154,6 +158,10 @@ const orec: BayesModelDetail = {
     mean_width_94: 82000,
     mean_width_90: 62000,
     ml_coverage_90: 0.8333,
+    coverage_checks: [
+      { mass: 0.94, share: 0.875, periods: 24, low: 0.845, high: 1, passed: true, side: null },
+      { mass: 0.9, share: 0.7917, periods: 24, low: 0.78, high: 1, passed: true, side: null },
+    ],
   },
   comparison: {
     bayesian,
@@ -178,6 +186,8 @@ const orec: BayesModelDetail = {
         replicated_low: 440000,
         replicated_high: 460000,
         p_value: 0.49,
+        passed: true,
+        side: null,
       },
       {
         name: "min",
@@ -185,7 +195,10 @@ const orec: BayesModelDetail = {
         replicated_mean: 360000,
         replicated_low: 330000,
         replicated_high: 390000,
+        // The real minimum sits above every simulated one: the API says so.
         p_value: 0.01,
+        passed: false,
+        side: "above",
       },
     ],
     density: {
@@ -195,6 +208,8 @@ const orec: BayesModelDetail = {
       replicated_low: [0.1, 0.2, 0.1],
       replicated_high: [0.5, 0.6, 0.5],
     },
+    p_low: 0.025,
+    p_high: 0.975,
   },
   loo: {
     elpd_loo: -7.6,
@@ -218,6 +233,8 @@ const orec: BayesModelDetail = {
     ljung_box_lags: 1,
     ljung_box_stat: 0.03,
     ljung_box_p: 0.192,
+    ljung_box_alpha: 0.05,
+    independent: true,
   },
   sensitivity: {
     priors: {
@@ -414,9 +431,39 @@ describe("a Bayesian model", () => {
       texts.diagnostics.passed,
     );
     const row = screen.getByText(texts.diagnostics.rHat).closest("tr") as HTMLElement;
-    expect(within(row).getByText("1,001")).toBeInTheDocument();
-    expect(within(row).getByText("1,004")).toBeInTheDocument();
+    const [, , final, fold] = within(row).getAllByRole("cell");
+    expect(final).toHaveTextContent("1,001");
+    expect(fold).toHaveTextContent("1,004");
+    expect(within(row).getAllByRole("img", { name: texts.check.passed })).toHaveLength(2);
     expect(screen.getByTestId("sensitivity")).toHaveTextContent("0,06 desviaciones típicas");
+  });
+
+  it("marks each failed check and says what it means", async () => {
+    const worst = {
+      ...diagnostics,
+      max_r_hat: 1.05,
+      divergences: 3,
+      r_hat_passed: false,
+      divergences_passed: false,
+      passed: false,
+    };
+    stubBayes(() =>
+      json({ ...orec, converged: false, convergence: { ...orec.convergence, worst_fold: worst } }),
+    );
+    renderAppAt(paths.bayesianModels);
+
+    const row = (await screen.findByText(texts.diagnostics.rHat)).closest("tr") as HTMLElement;
+    const [, , final, fold] = within(row).getAllByRole("cell");
+    expect(within(final as HTMLElement).getByRole("img")).toHaveAccessibleName(texts.check.passed);
+    expect(within(fold as HTMLElement).getByRole("img")).toHaveAccessibleName(texts.check.failed);
+    const fit = texts.diagnostics.fit.fold;
+    expect(
+      screen.getByText(texts.diagnostics.fail.rHat.replace("{{fit}}", fit)),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(texts.diagnostics.fail.divergences.replace("{{fit}}", fit)),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(texts.diagnostics.fail.essBulk.replace("{{fit}}", fit))).toBeNull();
   });
 
   it("says when the sampler did not converge, from the API's verdict", async () => {
@@ -435,7 +482,16 @@ describe("a Bayesian model", () => {
     const row = (await screen.findByText(texts.ppc.names.min)).closest("tr") as HTMLElement;
     expect(within(row).getByText("400.000")).toBeInTheDocument();
     expect(within(row).getByText("330.000 – 390.000")).toBeInTheDocument();
-    expect(within(row).getByText("0,01")).toBeInTheDocument();
+    expect(within(row).getByText("0,010")).toBeInTheDocument();
+    expect(within(row).getByRole("img")).toHaveAccessibleName(texts.check.failed);
+    const table = row.closest("table") as HTMLElement;
+    const mean = within(table).getByText(texts.ppc.names.mean).closest("tr") as HTMLElement;
+    expect(within(mean).getByRole("img")).toHaveAccessibleName(texts.check.passed);
+    // One sentence, for the one statistic the model misses: a monthly model's months.
+    expect(screen.getAllByTestId("ppc-failure")).toHaveLength(1);
+    expect(screen.getByTestId("ppc-failure")).toHaveTextContent(
+      texts.ppc.fail.min.above.replace("{{periods}}", texts.ppc.periods.month),
+    );
     expect(screen.getByText(texts.ppc.reading)).toBeInTheDocument();
   });
 
@@ -444,11 +500,53 @@ describe("a Bayesian model", () => {
     renderAppAt(paths.bayesianModels);
 
     expect(await screen.findAllByTestId("acf-bar")).toHaveLength(2);
-    expect(screen.getByText(/Ljung-Box con 1 rezagos: p = 0,192/)).toBeInTheDocument();
+    expect(screen.getByTestId("ljung-box")).toHaveTextContent(
+      `Ljung-Box con 1 rezagos: p = 0,192. ✓ ${texts.residuals.independent}`,
+    );
+    const [check94, check90] = screen.getAllByTestId("coverage-check");
+    expect(check94).toHaveTextContent(
+      "Intervalo del 94 %: 87,5 % (esperable entre 84,5 % y 100,0 % con 24 periodos)",
+    );
+    expect(within(check90 as HTMLElement).getByRole("img")).toHaveAccessibleName(
+      texts.check.passed,
+    );
     expect(screen.getByTestId("coverage")).toHaveTextContent(
       "De 24 pronósticos de validación, el consumo real cayó dentro del intervalo del 94 % en el 87,5 %",
     );
     expect(screen.getByText(texts.residuals.note)).toBeInTheDocument();
+  });
+
+  it("says when the errors are autocorrelated and an interval covers too little", async () => {
+    stubBayes(() =>
+      json({
+        ...orec,
+        residuals: { ...orec.residuals, ljung_box_p: 0.01, independent: false },
+        metrics: {
+          ...orec.metrics,
+          coverage_checks: [
+            {
+              mass: 0.94,
+              share: 0.7,
+              periods: 24,
+              low: 0.845,
+              high: 1,
+              passed: false,
+              side: "below",
+            },
+            orec.metrics.coverage_checks[1],
+          ],
+        },
+      }),
+    );
+    renderAppAt(paths.bayesianModels);
+
+    expect(await screen.findByTestId("ljung-box")).toHaveTextContent(texts.residuals.dependent);
+    expect(
+      screen.getByText(texts.residuals.coverageFail.below.replace("{{mass}}", "94")),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(texts.residuals.coverageFail.below.replace("{{mass}}", "90")),
+    ).toBeNull();
   });
 
   it("compares itself with the least-squares model", async () => {

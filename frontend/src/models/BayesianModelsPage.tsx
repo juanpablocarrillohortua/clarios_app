@@ -262,7 +262,7 @@ function BayesModel({ model }: { model: BayesModelDetail }) {
           <DiagnosticsPanel model={model} />
         </Grid.Col>
         <Grid.Col span={{ base: 12, lg: 6 }}>
-          <PpcPanel ppc={model.ppc} unit={model.unit} />
+          <PpcPanel ppc={model.ppc} unit={model.unit} granularity={model.granularity} />
         </Grid.Col>
         <Grid.Col span={12}>
           <ResidualsPanel residuals={model.residuals} metrics={model.metrics} unit={model.unit} />

@@ -9,6 +9,7 @@ call is tested here and in ``test_api_auth.py``.
 
 from __future__ import annotations
 
+import math
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
@@ -17,6 +18,7 @@ from tests.fixtures.bayesian_models import InMemoryBayesianModelStore, orec_baye
 
 from energy.adapters.file_bayesian_models import POINTER, FileBayesianModelStore
 from energy.domain.baseline_models import ModelKey
+from energy.domain.bayesian_models import Diagnostics
 from energy.ports.bayesian_models import BayesianFit
 from energy.services.bayesian_model_service import BayesianModelService
 
@@ -33,6 +35,10 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.unit
 
 FORECAST = "/bayesian-models/orec_mensual/forecast"
+
+
+#: The four convergence checks, as the API names their flags.
+CHECKS = ("r_hat", "ess_bulk", "ess_tail", "divergences")
 
 
 @pytest.fixture
@@ -162,6 +168,70 @@ def test_one_model_in_full_carries_its_checks(
     assert second["predicted"] == 451_000.0
     assert (second["low_94"], second["high_94"]) == (410_000.0, 492_000.0)
     assert second["ml_predicted"] == 451_200.0
+
+
+def test_every_check_carries_its_verdict(
+    client: TestClient, auth_headers: Any, store: InMemoryBayesianModelStore
+) -> None:
+    payload = client.get("/bayesian-models/orec_mensual", headers=auth_headers("viewer")).json()
+
+    final = payload["convergence"]["final"]
+    assert [final[f"{check}_passed"] for check in CHECKS] == [True] * 4
+    assert all(stat["passed"] and stat["side"] is None for stat in payload["ppc"]["statistics"])
+    assert (payload["ppc"]["p_low"], payload["ppc"]["p_high"]) == (0.025, 0.975)
+    assert payload["residuals"]["independent"] is True
+    assert payload["residuals"]["ljung_box_alpha"] == 0.05
+    check_94, check_90 = payload["metrics"]["coverage_checks"]
+    assert (check_94["mass"], check_94["share"], check_94["passed"]) == (0.94, 0.875, True)
+    assert (check_90["mass"], check_90["side"]) == (0.9, None)
+
+
+def test_a_failed_check_says_which_and_which_way(
+    client: TestClient, auth_headers: Any, store: InMemoryBayesianModelStore
+) -> None:
+    model = orec_bayes_model()
+    statistics = model.ppc.statistics
+    store.rows = [
+        (
+            replace(
+                model,
+                fold_diagnostics=Diagnostics(
+                    max_r_hat=1.05, min_ess_bulk=4_000.0, min_ess_tail=120.0, divergences=3
+                ),
+                ppc=replace(
+                    model.ppc,
+                    statistics=(
+                        statistics[0],
+                        statistics[1],
+                        replace(statistics[2], p_value=0.002),
+                        replace(statistics[3], p_value=0.99),
+                    ),
+                ),
+                residuals=replace(model.residuals, ljung_box_p=0.01),
+                metrics=replace(
+                    model.metrics,
+                    point=replace(model.metrics.point, validation_periods=24),
+                    coverage_94=0.5,
+                ),
+            ),
+            True,
+        )
+    ]
+
+    payload = client.get("/bayesian-models/orec_mensual", headers=auth_headers("viewer")).json()
+
+    fold = payload["convergence"]["worst_fold"]
+    assert [fold[f"{check}_passed"] for check in CHECKS] == [False, True, False, False]
+    assert fold["passed"] is False
+    sides = {stat["name"]: (stat["passed"], stat["side"]) for stat in payload["ppc"]["statistics"]}
+    # p near 0: the real minimum is above what the model simulates; near 1, the maximum below.
+    assert sides["min"] == (False, "above")
+    assert sides["max"] == (False, "below")
+    assert sides["mean"] == (True, None)
+    assert payload["residuals"]["independent"] is False
+    check_94 = payload["metrics"]["coverage_checks"][0]
+    assert (check_94["passed"], check_94["side"], check_94["periods"]) == (False, "below", 24)
+    assert check_94["low"] == pytest.approx(0.94 - 1.96 * math.sqrt(0.94 * 0.06 / 24))
 
 
 # =============================================================================

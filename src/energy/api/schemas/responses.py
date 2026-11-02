@@ -1222,6 +1222,10 @@ class DiagnosticsResponse(ResponseModel):
         min_ess_bulk: the smallest bulk effective sample size.
         min_ess_tail: the smallest tail effective sample size.
         divergences: divergent transitions after warm-up.
+        r_hat_passed: whether R-hat is within its threshold.
+        ess_bulk_passed: whether the bulk ESS is.
+        ess_tail_passed: whether the tail ESS is.
+        divergences_passed: whether the divergences are.
         passed: whether every check passed.
         failures: what failed, in English; empty when it converged.
     """
@@ -1230,6 +1234,10 @@ class DiagnosticsResponse(ResponseModel):
     min_ess_bulk: float
     min_ess_tail: float
     divergences: int
+    r_hat_passed: bool
+    ess_bulk_passed: bool
+    ess_tail_passed: bool
+    divergences_passed: bool
     passed: bool
     failures: list[str]
 
@@ -1275,6 +1283,9 @@ class PpcStatisticResponse(ResponseModel):
         replicated_high: their 97 % quantile.
         p_value: the share of replicated data sets where it is at least the
             observed value; near 0 or 1, the model misses that feature.
+        passed: whether ``p_value`` lies within the check's range.
+        side: when it does not, where the real value sits against the
+            replicated ones (``above`` for a p near 0, ``below`` near 1).
     """
 
     name: str
@@ -1283,6 +1294,8 @@ class PpcStatisticResponse(ResponseModel):
     replicated_low: float
     replicated_high: float
     p_value: float
+    passed: bool
+    side: Literal["below", "above"] | None
 
 
 class PpcDensityResponse(ResponseModel):
@@ -1309,10 +1322,14 @@ class PpcResponse(ResponseModel):
     Attributes:
         statistics: four statistics of the data against the replicated data.
         density: the histograms.
+        p_low: the smallest p at which a statistic passes.
+        p_high: the largest.
     """
 
     statistics: list[PpcStatisticResponse]
     density: PpcDensityResponse
+    p_low: float
+    p_high: float
 
 
 class LooResponse(ResponseModel):
@@ -1363,6 +1380,8 @@ class ResidualsResponse(ResponseModel):
         ljung_box_lags: the lags the Ljung-Box test sums over.
         ljung_box_stat: its statistic Q.
         ljung_box_p: its p-value; small means the residuals are not independent.
+        ljung_box_alpha: below this p, the residuals are autocorrelated.
+        independent: whether ``ljung_box_p`` is at least ``ljung_box_alpha``.
     """
 
     periods: list[date]
@@ -1373,6 +1392,8 @@ class ResidualsResponse(ResponseModel):
     ljung_box_lags: int
     ljung_box_stat: float
     ljung_box_p: float
+    ljung_box_alpha: float
+    independent: bool
 
 
 class SensitivityItemResponse(ResponseModel):
@@ -1415,6 +1436,30 @@ class SensitivityResponse(ResponseModel):
     data_dominated: bool
 
 
+class CoverageCheckResponse(ResponseModel):
+    """Whether an interval's coverage agrees with its mass over the validation periods.
+
+    Attributes:
+        mass: the interval's nominal mass.
+        share: the share of validation periods inside it.
+        periods: how many periods were judged.
+        low: the smallest share that agrees with the mass (1.96 binomial
+            standard errors below it).
+        high: the largest.
+        passed: whether ``share`` lies within ``low`` and ``high``.
+        side: when it does not, ``below`` (the interval is too narrow) or
+            ``above`` (too wide).
+    """
+
+    mass: float
+    share: float
+    periods: int
+    low: float
+    high: float
+    passed: bool
+    side: Literal["below", "above"] | None
+
+
 class BayesMetricsResponse(ResponseModel):
     """The least-squares models' figures for the Bayesian forecasts, and coverage.
 
@@ -1427,6 +1472,8 @@ class BayesMetricsResponse(ResponseModel):
         mean_width_90: the mean width of the 90 % interval, in kWh.
         ml_coverage_90: the share inside the least-squares model's 90 % alert
             band; that band is sized from these very errors.
+        coverage_checks: the 94 % and the 90 % intervals' coverage, checked
+            against their mass.
     """
 
     point: ModelMetricsResponse
@@ -1435,6 +1482,7 @@ class BayesMetricsResponse(ResponseModel):
     mean_width_94: float
     mean_width_90: float
     ml_coverage_90: float
+    coverage_checks: list[CoverageCheckResponse]
 
 
 class BayesComparisonCoefficientResponse(ResponseModel):
@@ -1667,6 +1715,7 @@ __all__ = [
     "ConfirmationResponse",
     "ConvergenceResponse",
     "CountOnlyResponse",
+    "CoverageCheckResponse",
     "DensityResponse",
     "DiagnosticThresholdsResponse",
     "DiagnosticsResponse",

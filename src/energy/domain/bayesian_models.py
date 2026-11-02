@@ -96,6 +96,23 @@ MAX_DIVERGENCES: Final = 0
 #: deviations between the diffuse and the tight priors is driven by the data.
 SENSITIVITY_SHIFT_LIMIT: Final = 0.1
 
+#: The posterior predictive check: a statistic whose Bayesian p falls outside
+#: this range is one the model does not reproduce (2.5 % in each tail).
+PPC_P_LOW: Final = 0.025
+PPC_P_HIGH: Final = 0.975
+#: The Ljung-Box test: below this p-value the residuals are autocorrelated.
+LJUNG_BOX_ALPHA: Final = 0.05
+#: Coverage: a share of validation periods inside an interval agrees with its
+#: mass when it lies within this many binomial standard errors of it (95 %).
+COVERAGE_Z: Final = 1.96
+
+
+class Side(StrEnum):
+    """Which way a check failed: the data's value below, or above, what was expected."""
+
+    BELOW = "below"
+    ABOVE = "above"
+
 
 class SigmaFamily(StrEnum):
     """The distribution of the prior of ``sigma``, on the standardised scale."""
@@ -195,16 +212,36 @@ class Diagnostics:
     min_ess_tail: float
     divergences: int
 
+    @property
+    def r_hat_passed(self) -> bool:
+        """Whether every chain agrees: R-hat at most :data:`MAX_R_HAT` (a NaN fails)."""
+        return self.max_r_hat <= MAX_R_HAT
+
+    @property
+    def ess_bulk_passed(self) -> bool:
+        """Whether the bulk ESS is at least :data:`MIN_ESS` (a NaN fails)."""
+        return self.min_ess_bulk >= MIN_ESS
+
+    @property
+    def ess_tail_passed(self) -> bool:
+        """Whether the tail ESS is at least :data:`MIN_ESS` (a NaN fails)."""
+        return self.min_ess_tail >= MIN_ESS
+
+    @property
+    def divergences_passed(self) -> bool:
+        """Whether there were at most :data:`MAX_DIVERGENCES` divergent transitions."""
+        return self.divergences <= MAX_DIVERGENCES
+
     def failures(self) -> list[str]:
         """What failed, in words; empty when the fit converged."""
         failed = []
-        if not self.max_r_hat <= MAX_R_HAT:
+        if not self.r_hat_passed:
             failed.append(f"R-hat {self.max_r_hat:.3f} > {MAX_R_HAT}")
-        if not self.min_ess_bulk >= MIN_ESS:
+        if not self.ess_bulk_passed:
             failed.append(f"bulk ESS {self.min_ess_bulk:.0f} < {MIN_ESS:.0f}")
-        if not self.min_ess_tail >= MIN_ESS:
+        if not self.ess_tail_passed:
             failed.append(f"tail ESS {self.min_ess_tail:.0f} < {MIN_ESS:.0f}")
-        if self.divergences > MAX_DIVERGENCES:
+        if not self.divergences_passed:
             failed.append(f"{self.divergences} divergences")
         return failed
 
@@ -292,6 +329,25 @@ class PpcStatistic:
     replicated_high: float
     p_value: float
 
+    @property
+    def side(self) -> Side | None:
+        """Where the real value sits when the model misses it; ``None`` when it does not.
+
+        A p below :data:`PPC_P_LOW` means almost every replicated data set has
+        a smaller value: the real one is *above* what the model simulates. A p
+        above :data:`PPC_P_HIGH` means the real value is *below* it.
+        """
+        if self.p_value < PPC_P_LOW:
+            return Side.ABOVE
+        if self.p_value > PPC_P_HIGH:
+            return Side.BELOW
+        return None
+
+    @property
+    def passed(self) -> bool:
+        """Whether the model reproduces it: p within [:data:`PPC_P_LOW`, :data:`PPC_P_HIGH`]."""
+        return self.side is None
+
 
 @dataclass(frozen=True, slots=True)
 class PpcDensity:
@@ -347,6 +403,11 @@ class ResidualCheck:
     ljung_box_stat: float
     ljung_box_p: float
 
+    @property
+    def independent(self) -> bool:
+        """Whether Ljung-Box finds no autocorrelation: p at least :data:`LJUNG_BOX_ALPHA`."""
+        return self.ljung_box_p >= LJUNG_BOX_ALPHA
+
 
 @dataclass(frozen=True, slots=True)
 class LooResult:
@@ -387,6 +448,56 @@ class LooResult:
 
 
 @dataclass(frozen=True, slots=True)
+class CoverageCheck:
+    """Whether an interval's coverage agrees with its mass, given how many periods were judged.
+
+    With ``n`` validation periods, the share of them inside a well-calibrated
+    interval of mass ``m`` varies by about ``sqrt(m * (1 - m) / n)``; the
+    check accepts a share within :data:`COVERAGE_Z` of those of ``m``
+    (normal approximation of the binomial). It is two-sided: too low a share
+    means the interval is too narrow, too high a share that it is too wide.
+
+    Attributes:
+        mass: the interval's nominal mass (0.94 or 0.90).
+        share: the share of validation periods inside it.
+        periods: how many validation periods were judged.
+        low: the smallest share that agrees with the mass, at least 0.
+        high: the largest, at most 1.
+    """
+
+    mass: float
+    share: float
+    periods: int
+    low: float
+    high: float
+
+    @classmethod
+    def of(cls, mass: float, share: float, periods: int) -> CoverageCheck:
+        """The check of ``share`` against ``mass`` over ``periods`` validation periods.
+
+        With no period judged there is no evidence either way: any share agrees.
+        """
+        if periods <= 0:
+            return cls(mass, share, periods, 0.0, 1.0)
+        reach = COVERAGE_Z * math.sqrt(mass * (1 - mass) / periods)
+        return cls(mass, share, periods, max(0.0, mass - reach), min(1.0, mass + reach))
+
+    @property
+    def side(self) -> Side | None:
+        """``BELOW`` when it covers too little (too narrow), ``ABOVE`` too much (too wide)."""
+        if self.share < self.low:
+            return Side.BELOW
+        if self.share > self.high:
+            return Side.ABOVE
+        return None
+
+    @property
+    def passed(self) -> bool:
+        """Whether the coverage agrees with the mass."""
+        return self.side is None
+
+
+@dataclass(frozen=True, slots=True)
 class BayesMetrics:
     """The least-squares models' figures, for the Bayesian forecasts, plus coverage.
 
@@ -412,6 +523,15 @@ class BayesMetrics:
     mean_width_94: float
     mean_width_90: float
     ml_coverage_90: float
+
+    @property
+    def coverage_checks(self) -> tuple[CoverageCheck, CoverageCheck]:
+        """The 94 % and the 90 % predictive intervals' coverage, checked against their mass."""
+        periods = self.point.validation_periods
+        return (
+            CoverageCheck.of(CREDIBLE_MASS, self.coverage_94, periods),
+            CoverageCheck.of(ML_BAND_MASS, self.coverage_90, periods),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -876,13 +996,17 @@ def describe_bayesian_model(model: BayesianModel) -> list[str]:
 
 
 __all__ = [
+    "COVERAGE_Z",
     "CREDIBLE_MASS",
     "DIFFUSE",
     "INTERCEPT",
+    "LJUNG_BOX_ALPHA",
     "MAX_DIVERGENCES",
     "MAX_R_HAT",
     "MIN_ESS",
     "ML_BAND_MASS",
+    "PPC_P_HIGH",
+    "PPC_P_LOW",
     "PRIOR_SETS",
     "SENSITIVITY_SHIFT_LIMIT",
     "SERVED_DRAWS",
@@ -892,6 +1016,7 @@ __all__ = [
     "BayesHistoryPoint",
     "BayesMetrics",
     "BayesianModel",
+    "CoverageCheck",
     "Density",
     "Diagnostics",
     "LooResult",
@@ -907,6 +1032,7 @@ __all__ = [
     "Scaling",
     "Sensitivity",
     "SensitivityItem",
+    "Side",
     "SigmaFamily",
     "Timings",
     "bayesian_equation",

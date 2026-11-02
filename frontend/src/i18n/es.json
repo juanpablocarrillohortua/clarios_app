@@ -268,7 +268,17 @@
         "looHint": "Un k de Pareto alto señala un periodo que pesa mucho en el ajuste.",
         "dominated": "Sensibilidad a la previa: con una previa estrecha, ningún parámetro se mueve más de {{shift}} desviaciones típicas (límite {{limit}}). Dominan los datos.",
         "notDominated": "Sensibilidad a la previa: con una previa estrecha, algún parámetro se mueve {{shift}} desviaciones típicas (límite {{limit}}). La previa influye en el resultado.",
-        "verdict": "Resultado"
+        "verdict": "Resultado",
+        "fit": {
+          "final": "el modelo final",
+          "fold": "el peor pliegue de validación"
+        },
+        "fail": {
+          "rHat": "R-hat alto en {{fit}}: las cadenas no coinciden, así que la posterior no quedó bien recorrida.",
+          "essBulk": "Pocas muestras independientes en el centro de la posterior ({{fit}}): las medias son imprecisas.",
+          "essTail": "Pocas muestras independientes en las colas ({{fit}}): los extremos de los intervalos son imprecisos.",
+          "divergences": "Hubo divergencias en {{fit}}: el muestreo no pudo recorrer bien alguna zona de la posterior."
+        }
       },
       "ppc": {
         "heading": "¿Reproduce el modelo los datos?",
@@ -286,7 +296,30 @@
           "min": "Mínimo",
           "max": "Máximo"
         },
-        "reading": "El p bayesiano es la parte de las simulaciones con un valor mayor o igual que el real. Cerca de 0,5, el modelo reproduce bien ese rasgo de los datos; cerca de 0 o de 1, no lo reproduce."
+        "reading": "El p bayesiano es la parte de las simulaciones con un valor mayor o igual que el real. Cerca de 0,5, el modelo reproduce bien ese rasgo de los datos; cerca de 0 o de 1, no lo reproduce.",
+        "result": "Resultado",
+        "periods": {
+          "day": "días",
+          "month": "meses"
+        },
+        "fail": {
+          "mean": {
+            "above": "El consumo medio real es mayor que el que simula el modelo.",
+            "below": "El consumo medio real es menor que el que simula el modelo."
+          },
+          "sd": {
+            "above": "El consumo real varía más que el simulado: el modelo subestima la variación.",
+            "below": "El consumo real varía menos que el simulado: el modelo sobrestima la variación."
+          },
+          "min": {
+            "above": "El modelo no reproduce los {{periods}} de menor consumo: sus simulaciones bajan más de lo que el consumo real ha bajado nunca.",
+            "below": "El modelo no reproduce los {{periods}} de menor consumo: sus simulaciones nunca bajan tanto como el consumo real."
+          },
+          "max": {
+            "above": "El modelo no reproduce los {{periods}} de mayor consumo: sus simulaciones nunca llegan tan alto como el consumo real.",
+            "below": "El modelo no reproduce los {{periods}} de mayor consumo: sus simulaciones suben más de lo que el consumo real ha subido nunca."
+          }
+        }
       },
       "residuals": {
         "heading": "Errores y autocorrelación",
@@ -298,7 +331,13 @@
         "coverageHeading": "Cobertura en validación",
         "coverage": "De {{count}} pronósticos de validación, el consumo real cayó dentro del intervalo del 94 % en el {{c94}} y dentro del 90 % en el {{c90}}. La banda de alerta del 90 % de mínimos cuadrados cubrió el {{ml}}.",
         "width": "Ancho medio del intervalo del 94 %: {{width}} {{unit}}.",
-        "reading": "Un p menor que 0,05 es evidencia de autocorrelación; uno mayor, no."
+        "independent": "No hay evidencia de autocorrelación.",
+        "dependent": "Hay autocorrelación: el error de un periodo anuncia el del siguiente, y los intervalos pueden quedar demasiado estrechos.",
+        "coverageLine": "Intervalo del {{mass}} %: {{share}} (esperable entre {{low}} y {{high}} con {{count}} periodos)",
+        "coverageFail": {
+          "below": "El intervalo del {{mass}} % cubre menos periodos de lo esperable: es demasiado estrecho.",
+          "above": "El intervalo del {{mass}} % cubre más periodos de lo esperable: es demasiado ancho."
+        }
       },
       "comparison": {
         "heading": "Mínimos cuadrados frente a bayesiano",
@@ -315,6 +354,10 @@
         "hdiCell": "{{mean}} [{{low}}; {{high}}]",
         "dominated": "Con una previa difusa, los coeficientes bayesianos casi coinciden con los de mínimos cuadrados. Lo que el modelo bayesiano añade son las distribuciones y los intervalos.",
         "notDominated": "La previa mueve los coeficientes bayesianos respecto a los de mínimos cuadrados: compárelos antes de elegir."
+      },
+      "check": {
+        "passed": "Cumple",
+        "failed": "No cumple"
       }
     }
   },

@@ -109,6 +109,8 @@ describe("the residuals' autocorrelation", () => {
     ljung_box_lags: 3,
     ljung_box_stat: 4,
     ljung_box_p: 0.2,
+    ljung_box_alpha: 0.05,
+    independent: true,
   };
 
   it("draws a bar above zero for a positive value and below for a negative one", () => {
