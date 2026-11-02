@@ -261,6 +261,12 @@ services:
       CHAT_DATA_SOURCE: ${CHAT_DATA_SOURCE:-}
       CHAT_SQL_ROW_LIMIT: ${CHAT_SQL_ROW_LIMIT:-}
       CHAT_SQL_TIMEOUT_SECONDS: ${CHAT_SQL_TIMEOUT_SECONDS:-}
+      # The Bayesian baseline models (ADR 0013): trained on the host by
+      # `make models-bayes-train`, read here from their JSON summaries.
+      BAYES_MODELS_DIR: /app/models/bayes
+    volumes:
+      # Read-only: the API never writes a model. The folder is ignored by git.
+      - ./models/bayes:/app/models/bayes:ro
     networks: [backend]
     depends_on:
       db:

@@ -672,9 +672,11 @@ class BayesForecast:
         high: its upper end.
         low_90: the 90 % predictive interval's lower end, never below zero.
         high_90: its upper end.
-        intercept: the posterior mean of the intercept, at the references.
-        terms: one per variable, with the coefficients' posterior means; the
-            intercept plus the contributions is ``prediction``.
+        intercept: the intercept's mean over the served draws, at the references.
+        terms: one per variable, with the coefficients' means over the served
+            draws; the intercept plus the contributions is ``prediction``. The
+            summary's means (:attr:`ParameterPosterior.mean`) are over every
+            draw, so they may differ from these by sampling noise.
         per_unit: the prediction per equivalent battery, when ``eq`` > 0.
         outside_training: the variables whose value lies outside the range
             the model was trained on.
@@ -754,15 +756,13 @@ def forecast_from_draws(model: BayesianModel, inputs: Mapping[str, float]) -> Ba
     ):  # pragma: no cover - stored draws are finite
         raise InvalidForecastInputError("The forecast is not a number", model_key=spec.key.value)
 
+    # The means of the served draws, not the summary's means over every draw:
+    # only so do the intercept and the contributions add up to the prediction.
     terms = []
-    for feature, coefficient, offset in zip(
-        spec.features, model.coefficients, offsets, strict=True
-    ):
-        value = values[feature.name]
+    for feature, column, offset in zip(spec.features, columns, offsets, strict=True):
+        mean = statistics.fmean(column)
         terms.append(
-            Term(
-                feature.name, coefficient.mean, value, feature.reference, coefficient.mean * offset
-            )
+            Term(feature.name, mean, values[feature.name], feature.reference, mean * offset)
         )
     intercept = statistics.fmean(draws.intercept)
     prediction = statistics.fmean(mu)

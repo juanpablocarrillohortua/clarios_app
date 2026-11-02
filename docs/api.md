@@ -353,6 +353,9 @@ refused, and how the app and Entra ID take part.
 | `GET /api/models` | `models:view` | Built | The energy baseline models in force ([ADR 0012](adr/0012-the-app-shows-the-energy-baseline-models.md)): each one's key, area, `granularity` (`month` or `day`), unit, when it was trained and on which window, and its validation WAPE and MASE. A model never trained is not listed |
 | `GET /api/models/{model_key}` | `models:view` | Built | One model in full: its sources, its equation, the intercept and every variable with its coefficient, HAC p-value, allowed and trained range and the value a forecast starts from; its training and validation figures and alert band; the period a forecast is for; and its history, each period with the real value and, in the validation window, the one-step forecast. 404 `unknown_model` for a key no model has, `model_not_trained` for one never trained |
 | `POST /api/models/{model_key}/forecast` | `models:view` | Built | The forecast of the model's next period for the values entered (body: `inputs`, one number per variable a person enters), with its 90 % band and every term of the equation, so it can be traced; and the variables outside the range the model was trained on. Nothing is stored. 422 `invalid_forecast_input` for an unknown, missing or out-of-range value |
+| `GET /api/bayesian-models` | `models:view` | Built | The Bayesian counterparts of the three models in force ([ADR 0013](adr/0013-bayesian-counterparts-of-the-baseline-models.md)): the fields of `GET /api/models`, plus whether every fit `converged`, the prior set and the sampler. A model never trained is not listed. 503 `posterior_unavailable` when a model's files are missing or do not match the SHA-256 of their pointer |
+| `GET /api/bayesian-models/{model_key}` | `models:view` | Built | One Bayesian model in full: its priors (on the standardised scale) and how the window was standardised, the sampler and its settings; the equation with the posterior means; the intercept, every coefficient and sigma with mean, median, sd, 94 % HDI, P(> 0), the least-squares value, and the posterior's and prior's densities; R-hat, ESS and divergences of the final fit and the worst fold, with the thresholds; the validation figures with 94 % and 90 % coverage beside the least-squares model's (`comparison`); the posterior predictive check; LOO and WAIC; the residuals with their autocorrelation and Ljung-Box test; the sensitivity to tighter priors; and the history with each validated period's intervals. 404 as `GET /api/models/{model_key}`; 503 `posterior_unavailable` |
+| `POST /api/bayesian-models/{model_key}/forecast` | `models:view` | Built | The forecast of the next period for the values entered (body: `inputs`, as for `POST /api/models/{model_key}/forecast`), computed from the 1,000 stored posterior draws and their fixed noise: the predictive mean and median, the 94 % credible interval of the line, the 94 % and 90 % predictive intervals, and every term with the coefficients' posterior means. Nothing is sampled or stored, and the same values always give the same answer. 422 `invalid_forecast_input`; 503 `posterior_unavailable` |
 | `POST /api/ingest/readings` | Devices. Not enforced yet | Placeholder, Phase 3 | The accepted and rejected counts of a batch |
 | `GET /api/ingest/watermark/{plant_code}/{source_key}` | Devices. Not enforced yet | Placeholder, Phase 3 | The newest timestamp held for a plant and source |
 
@@ -373,6 +376,14 @@ refused, and how the app and Entra ID take part.
   The models are trained on the host by `make models-train` and kept in
   `gold.baseline_models`; the API reads them and does the arithmetic of a
   forecast in plain Python, with no statistics library.
+- **The three Bayesian model routes are the same exception** ([ADR
+  0013](adr/0013-bayesian-counterparts-of-the-baseline-models.md)). The
+  models are trained on the host by `make models-bayes-train` and kept as
+  files in `models/bayes` (`BAYES_MODELS_DIR`), mounted read-only into the
+  api container: a NetCDF file with the full posterior, for audit, and a JSON
+  summary with 1,000 thinned draws, which the API reads after checking the
+  SHA-256 that `current.json` records for both. A forecast is plain
+  arithmetic over those draws: the api image has no PyMC, ArviZ or xarray.
 - **The device routes are not protected yet.** The watermark route asks for no
   credential. The readings route uses a stand-in from Phase 1
   (`deps.require_api_key`), which accepts a request without a key unless
@@ -1187,7 +1198,7 @@ permissions              what the caller may do
 | `dashboard:view` | `viewer`, `operator`, `engineer`, `admin` | The dashboard section of the app, and `/api/kpis/*` until Phase 4 removes it |
 | `loads:write` | `operator`, `engineer`, `admin` | `/api/datasets/*`, `/api/drafts/*`, `/api/loads/*`, the data-loading section of the app |
 | `chat:use` | `viewer`, `operator`, `engineer`, `admin` | `/api/chat`, and the assistant's panel on the dashboard |
-| `models:view` | `viewer`, `operator`, `engineer`, `admin` | `/api/models/*`, and the models section of the app |
+| `models:view` | `viewer`, `operator`, `engineer`, `admin` | `/api/models/*`, `/api/bayesian-models/*`, and the models section of the app |
 
 - **`dashboard:view` is navigation, not the protection of a figure.** It makes
   the app show the dashboard section. Who sees the report is decided in Power

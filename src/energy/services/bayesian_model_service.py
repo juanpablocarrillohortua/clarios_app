@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from energy.domain.baseline_models import SPECS, ModelKey
+from energy.domain.baseline_models import SPECS, ModelKey, default_inputs
 from energy.domain.bayesian_models import (
     DIFFUSE,
     PRIOR_SETS,
@@ -140,6 +140,16 @@ class BayesianModelService:
         if found is None:
             raise ModelNotTrainedError("The Bayesian model has not been trained", model_key=key)
         return found
+
+    def defaults(self, key: str) -> dict[str, float]:
+        """Return the values a forecast of that model starts from, as the least-squares one's.
+
+        Raises:
+            UnknownModelError: if no model has that key.
+            ModelNotTrainedError: if it was never trained.
+            PosteriorUnavailableError: if its files are missing or altered.
+        """
+        return default_inputs(self.model(key))
 
     def forecast(self, key: str, inputs: Mapping[str, float]) -> BayesForecast:
         """Forecast the next period from the stored draws: no sampling.

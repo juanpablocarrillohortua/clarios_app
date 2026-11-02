@@ -1086,6 +1086,556 @@ class ForecastResponse(ResponseModel):
     outside_training: list[str]
 
 
+class DensityResponse(ResponseModel):
+    """A density as a curve, computed by the trainer: values ``y`` at points ``x``.
+
+    Attributes:
+        x: the points, in the parameter's or the data's unit.
+        y: the density at each point.
+    """
+
+    x: list[float]
+    y: list[float]
+
+
+class BayesParameterResponse(ResponseModel):
+    """What the posterior says about one parameter, in kWh units (ADR 0013).
+
+    Attributes:
+        name: the variable it multiplies, ``intercepto`` or ``sigma``.
+        mean: the posterior mean: the value the forecast uses.
+        median: the posterior median.
+        sd: the posterior standard deviation.
+        hdi_low: the lower end of the 94 % highest-density interval.
+        hdi_high: its upper end.
+        prob_positive: the posterior probability that the parameter is above zero.
+        excludes_zero: whether zero lies outside the 94 % interval.
+        ols: the least-squares value of the same parameter, for comparison.
+        density: the posterior's density.
+        prior_density: the prior's density over the same points, or ``null``
+            for the intercept, whose prior is not one distribution in kWh.
+        prior_sd: the prior's standard deviation (its scale, for sigma) in kWh
+            units, or ``null`` with ``prior_density``.
+    """
+
+    name: str
+    mean: float
+    median: float
+    sd: float
+    hdi_low: float
+    hdi_high: float
+    prob_positive: float
+    excludes_zero: bool
+    ols: float | None
+    density: DensityResponse
+    prior_density: DensityResponse | None
+    prior_sd: float | None
+
+
+class BayesFeatureResponse(ResponseModel):
+    """One variable of a Bayesian model, and its coefficient's posterior.
+
+    Attributes:
+        name: the variable's name (``eq``, ``dias``, ``domingo``, ``sin_eq``).
+        kind: ``numeric``, or ``binary`` (0 or 1).
+        entered: whether a person enters it; ``false`` when it follows from another.
+        minimum: the smallest value a forecast accepts, or ``null``.
+        maximum: the largest value a forecast accepts, or ``null``.
+        reference: the value it is measured from in the equation, or ``null``.
+        training_minimum: the smallest value it took in the training window.
+        training_maximum: the largest value it took in the training window.
+        default: the value a forecast starts from; ``null`` for a derived variable.
+        coefficient: the posterior of its coefficient.
+    """
+
+    name: str
+    kind: Literal["numeric", "binary"]
+    entered: bool
+    minimum: float | None
+    maximum: float | None
+    reference: float | None
+    training_minimum: float | None
+    training_maximum: float | None
+    default: float | None
+    coefficient: BayesParameterResponse
+
+
+class PriorSetResponse(ResponseModel):
+    """The priors of a fit, on the standardised scale of its training window.
+
+    Attributes:
+        name: ``diffuse`` or ``tight``.
+        intercept_sd: the intercept ~ Normal(0, intercept_sd).
+        coefficient_sd: every coefficient ~ Normal(0, coefficient_sd).
+        sigma_scale: sigma ~ HalfNormal(sigma_scale) or HalfCauchy(0, sigma_scale).
+        sigma_family: ``half_normal`` or ``half_cauchy``.
+        description: the same in one line.
+    """
+
+    name: str
+    intercept_sd: float
+    coefficient_sd: float
+    sigma_scale: float
+    sigma_family: Literal["half_normal", "half_cauchy"]
+    description: str
+
+
+class ScalingResponse(ResponseModel):
+    """How the training window was standardised for the priors.
+
+    Attributes:
+        target_mean: the window's mean kWh.
+        target_sd: its standard deviation.
+        feature_means: the mean of each numeric variable.
+        feature_sds: the standard deviation of each numeric variable.
+    """
+
+    target_mean: float
+    target_sd: float
+    feature_means: dict[str, float]
+    feature_sds: dict[str, float]
+
+
+class SamplingResponse(ResponseModel):
+    """How the posterior was drawn: NUTS, its chains and its seed.
+
+    Attributes:
+        sampler: ``nutpie``, or ``pymc`` (PyMC's own NUTS on one process).
+        chains: independent chains.
+        tune: warm-up steps per chain, discarded.
+        draws: kept draws per chain.
+        seed: the seed of the sampler and of the predictive noise.
+    """
+
+    sampler: Literal["nutpie", "pymc"]
+    chains: int
+    tune: int
+    draws: int
+    seed: int
+
+
+class DiagnosticsResponse(ResponseModel):
+    """Whether the chains converged, for one fit or the worst over several.
+
+    Attributes:
+        max_r_hat: the largest R-hat over every parameter (1 when the chains agree).
+        min_ess_bulk: the smallest bulk effective sample size.
+        min_ess_tail: the smallest tail effective sample size.
+        divergences: divergent transitions after warm-up.
+        passed: whether every check passed.
+        failures: what failed, in English; empty when it converged.
+    """
+
+    max_r_hat: float
+    min_ess_bulk: float
+    min_ess_tail: float
+    divergences: int
+    passed: bool
+    failures: list[str]
+
+
+class DiagnosticThresholdsResponse(ResponseModel):
+    """The thresholds a fit must meet to be stored.
+
+    Attributes:
+        max_r_hat: the largest R-hat allowed.
+        min_ess: the smallest bulk and tail ESS allowed.
+        max_divergences: the most divergent transitions allowed.
+    """
+
+    max_r_hat: float
+    min_ess: float
+    max_divergences: int
+
+
+class ConvergenceResponse(ResponseModel):
+    """The convergence of every fit behind a model.
+
+    Attributes:
+        final: the final fit, on the training window.
+        worst_fold: the worst over the validation folds.
+        failed_folds: the validation periods whose fit did not converge.
+        thresholds: what each fit had to meet.
+    """
+
+    final: DiagnosticsResponse
+    worst_fold: DiagnosticsResponse
+    failed_folds: list[date]
+    thresholds: DiagnosticThresholdsResponse
+
+
+class PpcStatisticResponse(ResponseModel):
+    """One statistic of the data against the same statistic of replicated data.
+
+    Attributes:
+        name: ``mean``, ``sd``, ``min`` or ``max``.
+        observed: its value on the real data, in kWh.
+        replicated_mean: its mean over the replicated data sets.
+        replicated_low: their 3 % quantile.
+        replicated_high: their 97 % quantile.
+        p_value: the share of replicated data sets where it is at least the
+            observed value; near 0 or 1, the model misses that feature.
+    """
+
+    name: str
+    observed: float
+    replicated_mean: float
+    replicated_low: float
+    replicated_high: float
+    p_value: float
+
+
+class PpcDensityResponse(ResponseModel):
+    """The real data's histogram against the band of the replicated data's.
+
+    Attributes:
+        x: the centres of the bins, in kWh.
+        observed: the real data's density in each bin.
+        replicated_mean: the replicated data's mean density in each bin.
+        replicated_low: its 3 % quantile.
+        replicated_high: its 97 % quantile.
+    """
+
+    x: list[float]
+    observed: list[float]
+    replicated_mean: list[float]
+    replicated_low: list[float]
+    replicated_high: list[float]
+
+
+class PpcResponse(ResponseModel):
+    """The posterior predictive check: does data drawn from the model look like the real data?
+
+    Attributes:
+        statistics: four statistics of the data against the replicated data.
+        density: the histograms.
+    """
+
+    statistics: list[PpcStatisticResponse]
+    density: PpcDensityResponse
+
+
+class LooResponse(ResponseModel):
+    """Out-of-sample fit estimated from the training data: PSIS-LOO and WAIC.
+
+    On a time series they keep the later periods, so they measure fit, not
+    forecasting; the one-step validation measures that.
+
+    Attributes:
+        elpd_loo: LOO's expected log predictive density (higher is better).
+        se_loo: its standard error.
+        p_loo: the effective number of parameters it implies.
+        pareto_k_threshold: the largest Pareto k at which a period's estimate is reliable.
+        pareto_k_good: periods at or below the threshold.
+        pareto_k_bad: periods above it, up to 1.
+        pareto_k_very_bad: periods above 1.
+        max_pareto_k: the largest k.
+        elpd_waic: WAIC's expected log predictive density.
+        se_waic: its standard error.
+        p_waic: its effective number of parameters.
+    """
+
+    elpd_loo: float
+    se_loo: float
+    p_loo: float
+    pareto_k_threshold: float
+    pareto_k_good: int
+    pareto_k_bad: int
+    pareto_k_very_bad: int
+    max_pareto_k: float
+    elpd_waic: float
+    se_waic: float
+    p_waic: float
+
+
+class ResidualsResponse(ResponseModel):
+    """The residuals over the training window, and how they follow one another.
+
+    The likelihood assumes each period's error is independent of the last;
+    autocorrelated residuals make the intervals narrower than the data justify.
+
+    Attributes:
+        periods: the training window's periods, oldest first.
+        residuals: real kWh minus the posterior mean of the line, per period.
+        acf_lags: the lags of ``acf``: 1, 2, ...
+        acf: the residuals' autocorrelation at each lag.
+        band: 1.96 / sqrt(n): what an independent series stays within at 95 %.
+        ljung_box_lags: the lags the Ljung-Box test sums over.
+        ljung_box_stat: its statistic Q.
+        ljung_box_p: its p-value; small means the residuals are not independent.
+    """
+
+    periods: list[date]
+    residuals: list[float]
+    acf_lags: list[int]
+    acf: list[float]
+    band: float
+    ljung_box_lags: int
+    ljung_box_stat: float
+    ljung_box_p: float
+
+
+class SensitivityItemResponse(ResponseModel):
+    """One parameter under the diffuse and the tight priors.
+
+    Attributes:
+        name: the parameter.
+        diffuse_mean: its posterior mean with the diffuse priors.
+        tight_mean: its posterior mean with the tight priors.
+        diffuse_sd: its posterior standard deviation with the diffuse priors.
+        shift_in_sd: |tight - diffuse| / diffuse_sd.
+        width_ratio: the tight 94 % interval's width over the diffuse one's.
+    """
+
+    name: str
+    diffuse_mean: float
+    tight_mean: float
+    diffuse_sd: float
+    shift_in_sd: float
+    width_ratio: float
+
+
+class SensitivityResponse(ResponseModel):
+    """The final fit again with tighter priors: do the priors move the answer?
+
+    Attributes:
+        priors: the tighter priors.
+        items: the intercept, every coefficient, then sigma.
+        diagnostics: the tight fit's convergence.
+        max_shift_in_sd: the largest shift of any parameter.
+        shift_limit: below this shift, a parameter is driven by the data.
+        data_dominated: whether every parameter shifted less than ``shift_limit``.
+    """
+
+    priors: PriorSetResponse
+    items: list[SensitivityItemResponse]
+    diagnostics: DiagnosticsResponse
+    max_shift_in_sd: float
+    shift_limit: float
+    data_dominated: bool
+
+
+class BayesMetricsResponse(ResponseModel):
+    """The least-squares models' figures for the Bayesian forecasts, and coverage.
+
+    Attributes:
+        point: every figure of the least-squares models, computed the same way
+            on the same periods from the posterior predictive mean.
+        coverage_94: the share of validation periods inside the 94 % predictive interval.
+        coverage_90: the share inside the 90 % predictive interval.
+        mean_width_94: the mean width of the 94 % interval, in kWh.
+        mean_width_90: the mean width of the 90 % interval, in kWh.
+        ml_coverage_90: the share inside the least-squares model's 90 % alert
+            band; that band is sized from these very errors.
+    """
+
+    point: ModelMetricsResponse
+    coverage_94: float
+    coverage_90: float
+    mean_width_94: float
+    mean_width_90: float
+    ml_coverage_90: float
+
+
+class BayesComparisonCoefficientResponse(ResponseModel):
+    """One parameter, Bayesian against least squares.
+
+    Attributes:
+        name: the parameter.
+        bayesian_mean: its posterior mean.
+        hdi_low: the lower end of its 94 % interval.
+        hdi_high: its upper end.
+        least_squares: the least-squares value, refitted on the same rows.
+    """
+
+    name: str
+    bayesian_mean: float
+    hdi_low: float
+    hdi_high: float
+    least_squares: float | None
+
+
+class BayesComparisonResponse(ResponseModel):
+    """The Bayesian model against its least-squares counterpart, on the same rows and folds.
+
+    Attributes:
+        bayesian: the Bayesian forecasts' figures.
+        least_squares: the least-squares forecasts' figures, refitted at training.
+        bayesian_coverage_94: the share inside the Bayesian 94 % interval.
+        bayesian_coverage_90: the share inside the Bayesian 90 % interval.
+        least_squares_coverage_90: the share inside the least-squares 90 % band.
+        coefficients: the intercept, every coefficient and sigma, side by side.
+    """
+
+    bayesian: ModelMetricsResponse
+    least_squares: ModelMetricsResponse
+    bayesian_coverage_94: float
+    bayesian_coverage_90: float
+    least_squares_coverage_90: float
+    coefficients: list[BayesComparisonCoefficientResponse]
+
+
+class BayesHistoryPointResponse(ResponseModel):
+    """One period of the history a Bayesian model was judged on.
+
+    Attributes:
+        period: the first day of the month, or the day.
+        actual: the real value.
+        inputs: the variables' values in that period.
+        predicted: the one-step posterior predictive mean, or ``null`` before
+            the validation window.
+        low_94: the 94 % predictive interval's lower end, or ``null``.
+        high_94: its upper end, or ``null``.
+        low_90: the 90 % predictive interval's lower end, or ``null``.
+        high_90: its upper end, or ``null``.
+        ml_predicted: the least-squares one-step forecast, or ``null``.
+        naive: the previous period's value, or ``null``.
+    """
+
+    period: date
+    actual: float
+    inputs: dict[str, float]
+    predicted: float | None
+    low_94: float | None
+    high_94: float | None
+    low_90: float | None
+    high_90: float | None
+    ml_predicted: float | None
+    naive: float | None
+
+
+class TimingsResponse(ResponseModel):
+    """How long training took, in seconds.
+
+    Attributes:
+        compile_seconds: compiling the model.
+        folds_seconds: the validation folds.
+        final_seconds: the final fit, its log-likelihood and predictive draws.
+        sensitivity_seconds: the tight-prior fit.
+        total_seconds: everything together.
+    """
+
+    compile_seconds: float
+    folds_seconds: float
+    final_seconds: float
+    sensitivity_seconds: float
+    total_seconds: float
+
+
+class BayesModelSummaryResponse(ModelSummaryResponse):
+    """One Bayesian baseline model in force (ADR 0013).
+
+    Attributes:
+        converged: whether the final fit, every fold and the sensitivity fit converged.
+        priors: the name of its prior set.
+        sampler: ``nutpie`` or ``pymc``.
+    """
+
+    converged: bool
+    priors: str
+    sampler: Literal["nutpie", "pymc"]
+
+
+class BayesModelDetailResponse(BayesModelSummaryResponse):
+    """One Bayesian baseline model in full: everything its page and notebook show.
+
+    Attributes:
+        sources: where its data come from, in words for a person.
+        equation: the equation with the coefficients' posterior means.
+        credible_mass: the mass of the credible and predictive intervals (0.94).
+        ml_band_mass: the mass of the least-squares alert band (0.90).
+        prior_set: its priors.
+        scaling: how the training window was standardised for them.
+        sampling: how its posterior was drawn.
+        intercept: the intercept's posterior, with every variable at its reference.
+        features: every variable with its coefficient's posterior.
+        sigma: the posterior of the noise of a single period.
+        convergence: R-hat, ESS and divergences of every fit.
+        metrics: its validation figures and coverage.
+        comparison: it against the least-squares model, on the same rows.
+        ppc: its posterior predictive check.
+        loo: LOO and WAIC.
+        residuals: its residuals and their autocorrelation.
+        sensitivity: the tight-prior fit, or ``null`` when it was not run.
+        timings: how long training took.
+        audit_file: the NetCDF file holding the full posterior.
+        audit_sha256: that file's SHA-256, checked when the model is read.
+        served_draws: how many posterior draws a forecast uses.
+        next_period: the period a forecast is for.
+        history: every period it was trained or judged on, oldest first.
+    """
+
+    sources: list[str]
+    equation: str
+    credible_mass: float
+    ml_band_mass: float
+    prior_set: PriorSetResponse
+    scaling: ScalingResponse
+    sampling: SamplingResponse
+    intercept: BayesParameterResponse
+    features: list[BayesFeatureResponse]
+    sigma: BayesParameterResponse
+    convergence: ConvergenceResponse
+    metrics: BayesMetricsResponse
+    comparison: BayesComparisonResponse
+    ppc: PpcResponse
+    loo: LooResponse
+    residuals: ResidualsResponse
+    sensitivity: SensitivityResponse | None
+    timings: TimingsResponse
+    audit_file: str
+    audit_sha256: str
+    served_draws: int
+    next_period: date
+    history: list[BayesHistoryPointResponse]
+
+
+class BayesForecastResponse(ResponseModel):
+    """A Bayesian model's forecast of its next period, from the stored draws.
+
+    Attributes:
+        key: the model.
+        unit: the forecast's unit.
+        period: the period forecast.
+        prediction: the posterior predictive mean.
+        median: the posterior predictive median.
+        credible_low: the 94 % credible interval of the line's value: the
+            uncertainty about the coefficients alone.
+        credible_high: its upper end.
+        low: the 94 % predictive interval's lower end, never below zero:
+            where the period's real energy should fall.
+        high: its upper end.
+        low_90: the 90 % predictive interval's lower end, never below zero.
+        high_90: its upper end.
+        interval_mass: the mass of ``low``-``high`` (0.94).
+        draws: how many posterior draws it was computed from.
+        intercept: the intercept's mean over the served draws, at the references.
+        terms: one per variable, with the coefficients' means over the served
+            draws; the prediction is the intercept plus their contributions.
+        per_unit: the prediction per equivalent battery, or ``null`` without production.
+        outside_training: the variables whose value lies outside the range the
+            model was trained on.
+    """
+
+    key: str
+    unit: str
+    period: date
+    prediction: float
+    median: float
+    credible_low: float
+    credible_high: float
+    low: float
+    high: float
+    low_90: float
+    high_90: float
+    interval_mass: float
+    draws: int
+    intercept: float
+    terms: list[ForecastTermResponse]
+    per_unit: float | None
+    outside_training: list[str]
+
+
 class ChatAnswerResponse(ResponseModel):
     """The assistant's answer to one question.
 
@@ -1099,6 +1649,15 @@ class ChatAnswerResponse(ResponseModel):
 
 __all__ = [
     "AuthClientConfig",
+    "BayesComparisonCoefficientResponse",
+    "BayesComparisonResponse",
+    "BayesFeatureResponse",
+    "BayesForecastResponse",
+    "BayesHistoryPointResponse",
+    "BayesMetricsResponse",
+    "BayesModelDetailResponse",
+    "BayesModelSummaryResponse",
+    "BayesParameterResponse",
     "ChatAnswerResponse",
     "CheckResponse",
     "ClientConfigResponse",
@@ -1106,7 +1665,11 @@ __all__ = [
     "CommitBlockName",
     "ComparisonResponse",
     "ConfirmationResponse",
+    "ConvergenceResponse",
     "CountOnlyResponse",
+    "DensityResponse",
+    "DiagnosticThresholdsResponse",
+    "DiagnosticsResponse",
     "DifferenceCountsResponse",
     "DifferencePageResponse",
     "DifferenceRowResponse",
@@ -1131,6 +1694,7 @@ __all__ = [
     "LoadSummaryResponse",
     "LoadValidationResponse",
     "LoadsPageResponse",
+    "LooResponse",
     "MeResponse",
     "ModelDetailResponse",
     "ModelFeatureResponse",
@@ -1141,15 +1705,25 @@ __all__ = [
     "PeriodResponse",
     "PersonResponse",
     "PowerBIClientConfig",
+    "PpcDensityResponse",
+    "PpcResponse",
+    "PpcStatisticResponse",
     "PreviousFileResponse",
+    "PriorSetResponse",
     "ReadinessResponse",
     "ReasonCountResponse",
     "ReasonResponse",
     "RejectedReading",
+    "ResidualsResponse",
     "RuleCountResponse",
     "RunCountResponse",
     "RunState",
+    "SamplingResponse",
+    "ScalingResponse",
+    "SensitivityItemResponse",
+    "SensitivityResponse",
     "SheetLoadedResponse",
+    "TimingsResponse",
     "UploadLimits",
     "WarningCountResponse",
 ]

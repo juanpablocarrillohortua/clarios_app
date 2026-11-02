@@ -21,6 +21,8 @@ policy can be read in one place:
 - ``/chat`` needs ``chat:use``: questions to the assistant;
 - ``/models`` needs ``models:view``: the energy baseline models and their
   forecasts (ADR 0012);
+- ``/bayesian-models`` needs ``models:view`` too: their Bayesian
+  counterparts, with intervals (ADR 0013);
 - ``/me`` needs a signed-in person;
 - every other router is mounted with the permission it needs;
 - ``/ingest`` is for devices and keeps its API key (:data:`DEVICE_PATH_PREFIX`).
@@ -43,6 +45,7 @@ from fastapi.responses import JSONResponse
 from energy.api.deps import load_dataset_catalogue, requires
 from energy.api.middleware import RequestContextMiddleware
 from energy.api.routers import (
+    bayesian_models,
     chat,
     client_config,
     datasets,
@@ -80,6 +83,7 @@ from energy.domain.exceptions import (
     NotValidatedError,
     OriginalMissingError,
     PermissionDeniedError,
+    PosteriorUnavailableError,
     SignInNotConfiguredError,
     SourceUnavailableError,
     UnsupportedFileFormatError,
@@ -123,6 +127,10 @@ TAGS_METADATA = [
         "name": "models",
         "description": "The energy baseline models, and forecasts with them (ADR 0012).",
     },
+    {
+        "name": "bayesian-models",
+        "description": "The baseline models redone as Bayesian models (ADR 0013).",
+    },
 ]
 
 #: Domain errors that have an HTTP status of their own. Anything else the
@@ -145,6 +153,7 @@ _STATUS_OF: Final[dict[type[EnergyError], int]] = {
     SourceUnavailableError: status.HTTP_503_SERVICE_UNAVAILABLE,
     EmptyQuestionError: status.HTTP_422_UNPROCESSABLE_CONTENT,
     InvalidForecastInputError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+    PosteriorUnavailableError: status.HTTP_503_SERVICE_UNAVAILABLE,
     ChatModelUnavailableError: status.HTTP_502_BAD_GATEWAY,
     ChatNotConfiguredError: status.HTTP_503_SERVICE_UNAVAILABLE,
 }
@@ -330,6 +339,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(loads.router, dependencies=may_load)
     app.include_router(chat.router, dependencies=may_chat)
     app.include_router(models.router, dependencies=may_model)
+    app.include_router(bayesian_models.router, dependencies=may_model)
     # Devices, by API key (Phase 3).
     app.include_router(ingest.router)
 

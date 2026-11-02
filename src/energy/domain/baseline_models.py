@@ -34,12 +34,12 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from enum import StrEnum
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Protocol
 
 from energy.domain.exceptions import InvalidForecastInputError
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
     from datetime import datetime
 
 #: The significance level of the coefficients' p-values.
@@ -524,7 +524,38 @@ def forecast(model: BaselineModel, inputs: Mapping[str, float]) -> Forecast:
     )
 
 
-def default_inputs(model: BaselineModel) -> dict[str, float]:
+class _HasInputs(Protocol):
+    """A period of a history: the variables' values in it."""
+
+    @property
+    def inputs(self) -> Mapping[str, float]: ...
+
+
+class HasHistory(Protocol):
+    """What :func:`default_inputs` reads of a model: its spec, history and next period.
+
+    A least-squares model has it, and so has its Bayesian counterpart
+    (``energy.domain.bayesian_models``), so both start a forecast from the
+    same values.
+    """
+
+    @property
+    def spec(self) -> ModelSpec:
+        """What the model predicts, and from what."""
+        ...
+
+    @property
+    def history(self) -> Sequence[_HasInputs]:
+        """Every period it was trained or judged on, oldest first."""
+        ...
+
+    @property
+    def next_period(self) -> date:
+        """The period after the last one of the history."""
+        ...
+
+
+def default_inputs(model: HasHistory) -> dict[str, float]:
     """The values a forecast starts from: the next period, with typical production.
 
     ``dias`` is the length of the next month; ``domingo`` says whether the
@@ -544,7 +575,7 @@ def default_inputs(model: BaselineModel) -> dict[str, float]:
     if "domingo" in names:
         defaults["domingo"] = is_sunday
 
-    def alike(point: HistoryPoint) -> bool:
+    def alike(point: _HasInputs) -> bool:
         same_day = "domingo" not in names or point.inputs.get("domingo") == is_sunday
         return point.inputs.get("eq", 0.0) > 0 and same_day
 
@@ -613,6 +644,7 @@ __all__ = [
     "FeatureSpec",
     "Forecast",
     "Granularity",
+    "HasHistory",
     "HistoryPoint",
     "ModelKey",
     "ModelMetrics",

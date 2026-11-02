@@ -15,8 +15,8 @@ rule of its own: what a role may do is decided in :mod:`energy.api.security`.
 Wired today: settings, database sessions, the request id, the signed-in
 caller, the dataset specs (read once, when the app is built), the writer of
 their templates, the draft and load services of the loading page, the
-chat assistant and the energy baseline models (each built on first use
-and kept on the app). Repository and
+chat assistant, the energy baseline models and their Bayesian counterparts
+(each built on first use and kept on the app). Repository and
 service providers arrive with the endpoints that need them.
 """
 
@@ -32,6 +32,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from energy.adapters.calamine_workbook import CalamineWorkbookReader
 from energy.adapters.chat_wiring import build_chat_model, build_reporting_query, require_chat_key
 from energy.adapters.entra_token_verifier import EntraTokenVerifier
+from energy.adapters.file_bayesian_models import FileBayesianModelStore
 from energy.adapters.local_storage import LocalObjectStorage
 from energy.adapters.minio_storage import MinioObjectStorage
 from energy.adapters.postgres_baseline_models import PostgresBaselineModelStore
@@ -53,6 +54,7 @@ from energy.ports.dataset_template import DatasetTemplateWriter
 from energy.ports.object_storage import ObjectStorage
 from energy.ports.token_verifier import TokenVerifier
 from energy.services.baseline_model_service import BaselineModelService
+from energy.services.bayesian_model_service import BayesianModelService
 from energy.services.chat_data_service import ChatDataService
 from energy.services.chat_service import ChatService
 from energy.services.draft_service import DraftService
@@ -392,6 +394,30 @@ def get_baseline_model_service(request: Request) -> BaselineModelService:
     return service
 
 
+def get_bayesian_model_service(request: Request) -> BayesianModelService:
+    """Return the service of the Bayesian baseline models, building it on first use.
+
+    It only reads the JSON summaries in ``BAYES_MODELS_DIR`` (mounted
+    read-only), checked against their SHA-256: training runs on the host
+    (``energy models bayes train``), and the API has no PyMC, ArviZ or xarray.
+
+    Args:
+        request: the current request, whose app holds the settings and, once
+            built, the service.
+
+    Returns:
+        The :class:`~energy.services.bayesian_model_service.BayesianModelService`.
+    """
+    service: BayesianModelService | None = getattr(
+        request.app.state, "bayesian_model_service", None
+    )
+    if service is None:
+        settings: Settings = request.app.state.settings
+        service = BayesianModelService(FileBayesianModelStore(settings.data.bayes_models_dir))
+        request.app.state.bayesian_model_service = service
+    return service
+
+
 # -----------------------------------------------------------------------------
 # Annotated aliases - route handlers depend on these, never on the functions.
 # -----------------------------------------------------------------------------
@@ -406,6 +432,7 @@ DraftServiceDep = Annotated[DraftService, Depends(get_draft_service)]
 LoadServiceDep = Annotated[LoadService, Depends(get_load_service)]
 ChatServiceDep = Annotated[ChatService, Depends(get_chat_service)]
 BaselineModelServiceDep = Annotated[BaselineModelService, Depends(get_baseline_model_service)]
+BayesianModelServiceDep = Annotated[BayesianModelService, Depends(get_bayesian_model_service)]
 
 
 def requires(permission: Permission) -> Callable[[Principal], Principal]:
