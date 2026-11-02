@@ -8,10 +8,14 @@
 // they are on screen, so a value typed while they move simply redirects
 // them. The history does not move: only what the person changes does.
 // Pointing at the chart shows the values of the nearest period.
+//
+// The Bayesian page draws its own band: each validated period's 94 %
+// predictive interval (bandOf) instead of one width for all, under its own
+// words (texts).
 import { useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { Granularity, HistoryPoint } from "../api/models";
+import type { Granularity } from "../api/models";
 import { formatNumber, formatPeriod, formatTick } from "./format";
 import classes from "./models.module.css";
 
@@ -22,6 +26,26 @@ const MARGIN = { top: 16, right: 28, bottom: 34, left: 72 } as const;
 const Y_TICKS = 4;
 const X_TICKS = 6;
 const PADDING = 0.06;
+
+/** What the chart reads of a period of history. */
+export interface ChartPoint {
+  period: string;
+  actual: number;
+  /** The validation's forecast one period ahead; null before the validation window. */
+  predicted: number | null;
+  inputs: Record<string, number>;
+}
+
+/** A validated period's band, low and high; null to leave the period out of it. */
+export type BandOf<T extends ChartPoint = ChartPoint> = (point: T) => [number, number] | null;
+
+/** The words of the chart's series and its description, where they differ from the alert band's. */
+export interface ChartTexts {
+  label?: string;
+  validation?: string;
+  validationShort?: string;
+  band?: string;
+}
 
 export interface ScenarioPoint {
   period: string;
@@ -62,20 +86,19 @@ function line(points: [number, number][]): string {
 }
 
 /** Where everything goes, in the drawing's units. Exported for its test. */
-export function chartGeometry(
-  history: HistoryPoint[],
+export function chartGeometry<T extends ChartPoint>(
+  history: T[],
   alertBand: number,
   scenario: ScenarioPoint | null,
+  bandOf: BandOf<T> = (point) =>
+    point.predicted === null ? null : [point.predicted - alertBand, point.predicted + alertBand],
 ) {
   const slots = history.length + (scenario ? 1 : 0);
   const innerWidth = WIDTH - MARGIN.left - MARGIN.right;
   const innerHeight = HEIGHT - MARGIN.top - MARGIN.bottom;
   const step = innerWidth / Math.max(1, slots - 1);
-  const values = history.flatMap((point) =>
-    point.predicted === null
-      ? [point.actual]
-      : [point.actual, point.predicted - alertBand, point.predicted + alertBand],
-  );
+  const bands = history.map((point) => (point.predicted === null ? null : bandOf(point)));
+  const values = history.flatMap((point, index) => [point.actual, ...(bands[index] ?? [])]);
   if (scenario) values.push(scenario.low, scenario.high);
   const scale = scaleOf(values.length > 0 ? values : [0]);
   const x = (index: number) => MARGIN.left + index * step;
@@ -85,14 +108,12 @@ export function chartGeometry(
   const validated = history
     .map((point, index) => ({ point, index }))
     .filter(({ point }) => point.predicted !== null);
-  const upper = validated.map(
-    ({ point, index }) => [x(index), y((point.predicted ?? 0) + alertBand)] as [number, number],
-  );
-  const lower = validated
-    .map(
-      ({ point, index }) => [x(index), y((point.predicted ?? 0) - alertBand)] as [number, number],
-    )
-    .reverse();
+  const banded = validated.flatMap(({ index }) => {
+    const band = bands[index];
+    return band ? [{ index, low: band[0], high: band[1] }] : [];
+  });
+  const upper = banded.map(({ index, high }) => [x(index), y(high)] as [number, number]);
+  const lower = banded.map(({ index, low }) => [x(index), y(low)] as [number, number]).reverse();
 
   const yTicks: number[] = [];
   for (let value = scale.min; value <= scale.max + scale.step / 2; value += scale.step) {
@@ -118,28 +139,32 @@ export function chartGeometry(
   };
 }
 
-interface ForecastChartProps {
-  history: HistoryPoint[];
+interface ForecastChartProps<T extends ChartPoint> {
+  history: T[];
   granularity: Granularity;
   unit: string;
   alertBand: number;
   scenario: ScenarioPoint | null;
+  bandOf?: BandOf<T>;
+  texts?: ChartTexts;
 }
 
-export function ForecastChart({
+export function ForecastChart<T extends ChartPoint>({
   history,
   granularity,
   unit,
   alertBand,
   scenario,
-}: ForecastChartProps) {
+  bandOf,
+  texts = {},
+}: ForecastChartProps<T>) {
   const { t } = useTranslation();
   const titleId = useId();
   const box = useRef<SVGSVGElement>(null);
   const [pointed, setPointed] = useState<number | null>(null);
   const geometry = useMemo(
-    () => chartGeometry(history, alertBand, scenario),
-    [history, alertBand, scenario],
+    () => chartGeometry(history, alertBand, scenario, bandOf),
+    [history, alertBand, scenario, bandOf],
   );
   const slots = history.length + (scenario ? 1 : 0);
 
@@ -168,7 +193,7 @@ export function ForecastChart({
         onPointerDown={point}
         onPointerLeave={() => setPointed(null)}
       >
-        <title id={titleId}>{t("models.chart.label", { unit })}</title>
+        <title id={titleId}>{texts.label ?? t("models.chart.label", { unit })}</title>
         {geometry.yTicks.map((value) => (
           <g key={value}>
             <line
@@ -259,7 +284,8 @@ export function ForecastChart({
               </span>
               {shown.predicted !== null && (
                 <span>
-                  {t("models.chart.validationShort")}: {formatNumber(shown.predicted, 0)} {unit}
+                  {texts.validationShort ?? t("models.chart.validationShort")}:{" "}
+                  {formatNumber(shown.predicted, 0)} {unit}
                 </span>
               )}
               {"eq" in shown.inputs && <span>EQ: {formatNumber(shown.inputs.eq ?? 0, 0)}</span>}
@@ -280,8 +306,8 @@ export function ForecastChart({
       )}
       <ul className={classes.legend}>
         <li data-series="actual">{t("models.chart.actual")}</li>
-        <li data-series="validation">{t("models.chart.validation")}</li>
-        <li data-series="band">{t("models.chart.band")}</li>
+        <li data-series="validation">{texts.validation ?? t("models.chart.validation")}</li>
+        <li data-series="band">{texts.band ?? t("models.chart.band")}</li>
         {scenario && <li data-series="scenario">{t("models.chart.forecast")}</li>}
       </ul>
     </div>

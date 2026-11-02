@@ -15,6 +15,7 @@ import { LoadDetailPage } from "./history/LoadDetailPage";
 import { Shell } from "./layout/Shell";
 import { DraftPage } from "./loads/DraftPage";
 import { LoadsPage } from "./loads/LoadsPage";
+import { BayesianModelsPage } from "./models/BayesianModelsPage";
 import { ModelsPage } from "./models/ModelsPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
@@ -67,6 +68,14 @@ export function App({ createAuthClient, loadEmbedReport }: AppProps) {
                 element={
                   <RequirePermission permission="models:view">
                     <ModelsPage />
+                  </RequirePermission>
+                }
+              />
+              <Route
+                path={paths.bayesianModels}
+                element={
+                  <RequirePermission permission="models:view">
+                    <BayesianModelsPage />
                   </RequirePermission>
                 }
               />

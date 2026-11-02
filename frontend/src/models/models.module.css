@@ -278,6 +278,189 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The Bayesian page ------------------------------------------------------------- */
+
+/* The formula: each line's name in the secondary colour, the line beside it;
+   one under the other on a phone. */
+.formula {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.4rem 1rem;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--ce-hairline);
+  border-radius: var(--ce-radius-sm);
+  background-color: var(--ce-surface-sunken);
+  color: var(--ce-text);
+  font-family: var(--ce-font-mono);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.formulaLabel {
+  color: var(--ce-text-muted);
+  font-family: var(--ce-font-sans);
+  font-size: var(--mantine-font-size-xs);
+  line-height: 2;
+}
+
+@media (max-width: 36em) {
+  .formula {
+    grid-template-columns: 1fr;
+    row-gap: 0.1rem;
+  }
+
+  .formulaLabel:not(:first-child) {
+    margin-top: 0.4rem;
+  }
+}
+
+/* A parameter's density: the curve, its HDI shaded, the prior dashed, the
+   least-squares value a solid mark, zero a dotted one. */
+.density {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  container-type: inline-size;
+}
+
+.density svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.densityArea {
+  fill: color-mix(in srgb, var(--ce-chart-1) 10%, transparent);
+  stroke: none;
+}
+
+.densityHdi {
+  fill: color-mix(in srgb, var(--ce-chart-1) 34%, transparent);
+  stroke: none;
+}
+
+.densityCurve {
+  fill: none;
+  stroke: var(--ce-chart-1);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.densityPrior {
+  fill: none;
+  stroke: var(--ce-chart-4);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+}
+
+.densityOls {
+  stroke: var(--ce-accent);
+  stroke-width: 2;
+}
+
+.densityZero {
+  stroke: var(--ce-text-muted);
+  stroke-width: 1;
+  stroke-dasharray: 1 3;
+}
+
+.densityFacts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.1rem 0.75rem;
+  margin: 0;
+  font-size: var(--mantine-font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.densityFacts dt {
+  color: var(--ce-text-muted);
+}
+
+.densityFacts dd {
+  margin: 0;
+  color: var(--ce-text);
+}
+
+/* A note that changes how to read a figure: a warning's colour and a bar, never colour alone. */
+.densityNote,
+.note {
+  padding-inline-start: 0.6rem;
+  border-inline-start: 2px solid var(--ce-warning);
+  color: var(--ce-text-secondary);
+  line-height: var(--ce-leading-body);
+}
+
+.note {
+  border-inline-start-color: var(--ce-info);
+}
+
+.legend li[data-series="posterior"]::before {
+  border-top-color: var(--ce-chart-1);
+}
+
+.legend li[data-series="hdi"]::before {
+  height: 0.6rem;
+  border: 0;
+  border-radius: var(--ce-radius-xs);
+  background-color: color-mix(in srgb, var(--ce-chart-1) 34%, transparent);
+}
+
+.legend li[data-series="prior"]::before {
+  border-top: 2px dashed var(--ce-chart-4);
+}
+
+.legend li[data-series="ols"]::before {
+  width: 0;
+  height: 0.8rem;
+  border-top: 0;
+  border-inline-start: 2px solid var(--ce-accent);
+}
+
+/* The heading of a panel with its badge beside it. */
+.headingRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.6rem;
+  border: 1px solid currentcolor;
+  border-radius: var(--ce-radius-pill);
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+}
+
+.badge[data-passed="true"] {
+  color: var(--ce-success);
+  background-color: color-mix(in srgb, var(--ce-success) 12%, transparent);
+}
+
+.badge[data-passed="false"] {
+  color: var(--ce-error);
+  background-color: color-mix(in srgb, var(--ce-error) 12%, transparent);
+}
+
+/* The residuals' autocorrelation: bars, and the ±1.96/√n band dashed. */
+.acfBar {
+  fill: var(--ce-chart-2);
+}
+
+.acfBand {
+  stroke: var(--ce-chart-3);
+  stroke-width: 1.25;
+  stroke-dasharray: 5 4;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .view {
     animation-name: fade;

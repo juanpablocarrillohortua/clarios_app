@@ -7,6 +7,7 @@
 // The comparison is the server's (GET /api/drafts/{id}, "comparison"): the app
 // only says it.
 import { Group, List, Stack, Text, Title } from "@mantine/core";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
 import type { Comparison } from "../api/drafts";
@@ -17,7 +18,7 @@ import { ruleName } from "./texts";
 
 const WHEN = new Intl.DateTimeFormat("es", { dateStyle: "short", timeStyle: "short" });
 
-function verdictOf(t: ReturnType<typeof useTranslation>["t"], comparison: Comparison): string {
+function verdictOf(t: TFunction, comparison: Comparison): string {
   const { cleared, remaining, new: added } = comparison;
   if (remaining + added === 0 && cleared > 0) {
     return t("loads.comparison.allFixed", { count: cleared, n: formatCount(cleared) });

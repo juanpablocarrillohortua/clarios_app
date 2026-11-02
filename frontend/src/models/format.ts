@@ -34,6 +34,11 @@ export function formatPercent(value: number): string {
   return `${formatNumber(value, 2)} %`;
 }
 
+/** A share of 1 as a percentage: 0,875 is 87,5 %. */
+export function formatShare(value: number): string {
+  return `${formatNumber(value * 100, 1)} %`;
+}
+
 /** A p-value: 0,027, or < 0,001. */
 export function formatP(value: number): string {
   return value < 0.001 ? `< ${formatNumber(0.001, 3)}` : formatNumber(value, 3);

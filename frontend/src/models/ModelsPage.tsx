@@ -30,6 +30,7 @@ import { EquationPanel } from "./EquationPanel";
 import { FeatureGlossary } from "./FeatureGlossary";
 import { ForecastChart } from "./ForecastChart";
 import { ModelFacts } from "./ModelFacts";
+import { ModelsTabs } from "./ModelsTabs";
 import classes from "./models.module.css";
 import { ScenarioPanel } from "./ScenarioPanel";
 import { modelName, modelPredicts } from "./texts";
@@ -64,7 +65,10 @@ export function ModelsPage() {
       <Stack gap="lg">
         <Stack gap={4}>
           <Title order={2}>{t("models.title")}</Title>
-          <Text c="var(--ce-text-secondary)">{t("models.intro")}</Text>
+          <ModelsTabs />
+          <Text c="var(--ce-text-secondary)" mt="xs">
+            {t("models.intro")}
+          </Text>
         </Stack>
         {models.isPending && <Skeleton h={36} maw={480} radius="xl" />}
         {models.isError && (

@@ -1,6 +1,7 @@
 // The words of what the API names by key: a model, a variable. The API sends
 // keys (orec_mensual, eq, dias) and numbers; the sentences are in es.json,
-// under models.names, models.predicts and models.features. A test of the API
+// under models.names, models.predicts and models.features (and the
+// statistics of the Bayesian check, models.bayes.ppc.names). A test of the API
 // checks that every model and variable it can send has its sentences.
 //
 // The keys arrive at run time, so this module looks them up untyped, as
@@ -41,4 +42,9 @@ export function featureWhat(t: TFunction, name: string): string {
 /** What a variable's coefficient means for the plant, with the coefficient written in. */
 export function featureEffect(t: TFunction, name: string, value: string): string {
   return text(t, `models.features.${name}.effect`, value, { value });
+}
+
+/** The name of a statistic of the posterior predictive check: "Media", "Mínimo". */
+export function ppcStatisticName(t: TFunction, name: string): string {
+  return text(t, `models.bayes.ppc.names.${name}`, name);
 }

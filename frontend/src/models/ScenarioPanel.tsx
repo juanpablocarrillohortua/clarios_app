@@ -7,6 +7,10 @@
 // Every number shown comes from the API. A value outside the range the model
 // was trained on is allowed, and the API says which: the panel then warns
 // that the forecast is an extrapolation.
+//
+// The Bayesian page uses it too: its models and forecasts have every field
+// the panel reads, and it names its own interval (bandText, bandHint) and
+// adds a line under it (children).
 import {
   Button,
   Group,
@@ -18,9 +22,10 @@ import {
   Text,
   Title,
 } from "@mantine/core";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { Forecast, ForecastInputs, ModelDetail, ModelFeature } from "../api/models";
+import type { ForecastInputs, Granularity, ModelFeature } from "../api/models";
 import { Panel } from "../components/Panel";
 import { formatNumber, formatPeriod } from "./format";
 import classes from "./models.module.css";
@@ -35,14 +40,45 @@ function stepFor(maximum: number): number {
   return Math.max(1, 10 ** (Math.floor(Math.log10(Math.max(maximum, 1))) - 3));
 }
 
+/** What the panel reads of a variable. */
+type ScenarioFeature = Pick<
+  ModelFeature,
+  "name" | "kind" | "entered" | "minimum" | "training_minimum" | "training_maximum"
+>;
+
+/** What the panel reads of a model: a least-squares or a Bayesian one. */
+export interface ScenarioModel {
+  granularity: Granularity;
+  next_period: string;
+  unit: string;
+  features: ScenarioFeature[];
+}
+
+/** What the panel reads of a forecast. */
+export interface ScenarioForecast {
+  period: string;
+  prediction: number;
+  low: number;
+  high: number;
+  per_unit: number | null;
+  outside_training: string[];
+  terms: { feature: string; value: number }[];
+}
+
 interface ScenarioPanelProps {
-  model: ModelDetail;
+  model: ScenarioModel;
   inputs: ForecastInputs;
   onChange: (name: string, value: number) => void;
   onReset: () => void;
-  forecast: Forecast | undefined;
+  forecast: ScenarioForecast | undefined;
   updating: boolean;
   failed: boolean;
+  /** The interval under the figure, written; the 90 % alert band unless given. */
+  bandText?: string;
+  /** What that interval means; the alert band's hint unless given. */
+  bandHint?: string;
+  /** More under the interval, such as a second one. */
+  children?: ReactNode;
 }
 
 export function ScenarioPanel({
@@ -53,6 +89,9 @@ export function ScenarioPanel({
   forecast,
   updating,
   failed,
+  bandText,
+  bandHint,
+  children,
 }: ScenarioPanelProps) {
   const { t } = useTranslation();
   const period = forecast?.period ?? model.next_period;
@@ -73,11 +112,12 @@ export function ScenarioPanel({
           </p>
           {forecast && (
             <Text size="sm" c="var(--ce-text-secondary)" className={classes.numbers}>
-              {t("models.forecast.band", {
-                low: formatNumber(forecast.low, 0),
-                high: formatNumber(forecast.high, 0),
-                unit: model.unit,
-              })}
+              {bandText ??
+                t("models.forecast.band", {
+                  low: formatNumber(forecast.low, 0),
+                  high: formatNumber(forecast.high, 0),
+                  unit: model.unit,
+                })}
               {" · "}
               {forecast.per_unit === null
                 ? t("models.forecast.noProduction")
@@ -87,8 +127,9 @@ export function ScenarioPanel({
                   })}
             </Text>
           )}
+          {children}
           <Text size="xs" c="var(--ce-text-muted)">
-            {t("models.forecast.bandHint")}
+            {bandHint ?? t("models.forecast.bandHint")}
           </Text>
         </Stack>
 
@@ -135,7 +176,7 @@ export function ScenarioPanel({
 }
 
 interface ControlProps {
-  feature: ModelFeature;
+  feature: ScenarioFeature;
   value: number | undefined;
   derivedValue: number | undefined;
   onChange: (value: number) => void;

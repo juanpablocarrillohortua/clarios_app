@@ -169,6 +169,10 @@
         "label": "Sin producción",
         "what": "1 si el día no registró EQ. No se escribe: se deduce de los EQ.",
         "effect": "Un día sin producción cambia el consumo en {{value}} kWh."
+      },
+      "sigma": {
+        "label": "Ruido (σ)",
+        "what": "Cuánto varía el consumo de un periodo alrededor de la recta, aunque la producción sea la misma: la desviación típica del ruido."
       }
     },
     "facts": {
@@ -184,6 +188,134 @@
       "naive": "Error de repetir el periodo anterior (WAPE)",
       "explain": "Entrenamiento: el ajuste de cada pliegue sobre sus propios datos, promediado. Validación: {{count}} pronósticos a un periodo adelante, cada uno sin ver su propio dato (validación cruzada temporal, TimeSeriesSplit).",
       "sources": "Fuentes"
+    },
+    "tabs": {
+      "label": "Tipos de modelo",
+      "ml": "Aprendizaje automático",
+      "bayesian": "Bayesianos"
+    },
+    "bayes": {
+      "title": "Modelos bayesianos",
+      "intro": "Los mismos tres modelos, estimados con estadística bayesiana. En lugar de un solo valor por coeficiente, cada uno trae una distribución de valores plausibles; cada pronóstico, un intervalo que dice cuánto puede variar.",
+      "empty": "Todavía no hay modelos bayesianos entrenados. Un administrador los entrena en el equipo de la planta con «make models-bayes-train».",
+      "unavailable": "Los archivos de este modelo faltan o no coinciden con su registro. Un administrador debe entrenarlo de nuevo con «make models-bayes-train».",
+      "explain": {
+        "heading": "Cómo leer un modelo bayesiano",
+        "predictsLabel": "Qué predice",
+        "priorLabel": "Previa",
+        "prior": "Lo que se supone antes de ver los datos. Aquí es difusa: admite casi cualquier valor, así que no empuja el resultado.",
+        "likelihoodLabel": "Verosimilitud",
+        "likelihood": "Cómo se relacionan los datos con el modelo: el consumo de cada periodo es la recta más un ruido normal de desviación σ.",
+        "posteriorLabel": "Posterior",
+        "posterior": "Lo que se cree después de ver los datos: la previa corregida por la verosimilitud. Se resume en {{draws}} muestras, y con ellas se calcula todo lo de esta página.",
+        "credibleLabel": "Intervalo creíble",
+        "credible": "Dónde está, con un {{mass}} % de probabilidad, el consumo esperado del escenario: el valor de la recta. Solo refleja la incertidumbre sobre los coeficientes.",
+        "predictiveLabel": "Intervalo predictivo",
+        "predictive": "Dónde caerá, con un {{mass}} % de probabilidad, el consumo real de un periodo. Añade el ruido de cada periodo, por eso es más ancho. Es el que se compara con el consumo medido.",
+        "priorTight": "Lo que se supone antes de ver los datos. Aquí es estrecha: acerca los coeficientes a cero y puede mover el resultado."
+      },
+      "formula": {
+        "heading": "Fórmula del modelo",
+        "likelihood": "Verosimilitud",
+        "mean": "Recta",
+        "priors": "Previas, en la escala estandarizada",
+        "posterior": "Con las medias posteriores, en {{unit}}",
+        "halfNormal": "media normal",
+        "note": "Los coeficientes se estiman sobre los datos estandarizados (cada variable menos su media, dividida por su desviación típica) y aquí se muestran en las unidades de la planta.",
+        "halfCauchy": "media Cauchy"
+      },
+      "density": {
+        "heading": "Qué cree el modelo de cada coeficiente",
+        "hint": "La curva es la posterior y la zona sombreada su intervalo de mayor densidad (HDI) del {{mass}} %. La línea punteada es la previa; la marca vertical, el valor de mínimos cuadrados.",
+        "label": "Densidad posterior de {{name}}, con su HDI del {{mass}} %, la previa y el valor de mínimos cuadrados",
+        "mean": "Media",
+        "hdi": "HDI del {{mass}} %",
+        "hdiRange": "{{low}} a {{high}}",
+        "probPositive": "P(β > 0)",
+        "ols": "Mínimos cuadrados",
+        "posterior": "Posterior",
+        "prior": "Previa",
+        "includesZero": "El intervalo incluye el cero: con estos datos no se puede afirmar si esta variable sube o baja el consumo, ni descartar que no influya.",
+        "priorFlat": "En esta escala la previa es casi plana: es difusa, y los datos dominan."
+      },
+      "forecast": {
+        "band": "Intervalo predictivo del {{mass}} %: {{low}} a {{high}} {{unit}}",
+        "credible": "Consumo esperado (creíble del {{mass}} %): {{low}} a {{high}} {{unit}}",
+        "hint": "El intervalo predictivo dice dónde caerá el consumo real del periodo; el creíble, dónde está su valor esperado. Ambos salen de {{draws}} muestras de la posterior."
+      },
+      "chart": {
+        "label": "Consumo real en {{unit}}, pronósticos bayesianos de validación con su intervalo predictivo del 94 % y el pronóstico del escenario",
+        "validation": "Media posterior de validación (un periodo adelante)",
+        "validationShort": "Media posterior",
+        "band": "Intervalo predictivo del 94 %"
+      },
+      "diagnostics": {
+        "heading": "Convergencia del muestreo",
+        "passed": "Convergió",
+        "failed": "No convergió",
+        "explain": "La posterior se recorre con {{chains}} cadenas de {{draws}} muestras. Si las cadenas coinciden (R-hat cerca de 1), hay suficientes muestras independientes (ESS) y no hubo divergencias, las cifras de esta página son fiables.",
+        "check": "Prueba",
+        "limit": "Límite",
+        "final": "Modelo final",
+        "folds": "Peor pliegue de validación",
+        "rHat": "R-hat máximo",
+        "essBulk": "ESS mínimo (centro)",
+        "essTail": "ESS mínimo (colas)",
+        "divergences": "Divergencias",
+        "failedFolds": "Pliegues de validación que no convergieron: {{periods}}.",
+        "traces": "Las trazas y los gráficos de rango de cada cadena están en el cuaderno de los modelos bayesianos.",
+        "loo": "Validación cruzada aproximada: elpd LOO {{elpd}} (± {{se}}), elpd WAIC {{waic}} (± {{seWaic}}). k de Pareto: {{good}} bajo {{threshold}}, {{bad}} altos y {{veryBad}} muy altos.",
+        "looHint": "Un k de Pareto alto señala un periodo que pesa mucho en el ajuste.",
+        "dominated": "Sensibilidad a la previa: con una previa estrecha, ningún parámetro se mueve más de {{shift}} desviaciones típicas (límite {{limit}}). Dominan los datos.",
+        "notDominated": "Sensibilidad a la previa: con una previa estrecha, algún parámetro se mueve {{shift}} desviaciones típicas (límite {{limit}}). La previa influye en el resultado.",
+        "verdict": "Resultado"
+      },
+      "ppc": {
+        "heading": "¿Reproduce el modelo los datos?",
+        "explain": "Con la posterior se simulan muchos conjuntos de datos y se comparan con los reales (verificación predictiva posterior). La línea es la distribución del consumo real; la franja, donde cae el 94 % de las simuladas.",
+        "label": "Distribución del consumo real frente a la de los datos simulados por el modelo",
+        "observed": "Real",
+        "replicated": "Simulado (media)",
+        "band": "94 % de las simulaciones",
+        "statistic": "Estadístico",
+        "range": "94 % simulado",
+        "p": "p bayesiano",
+        "names": {
+          "mean": "Media",
+          "sd": "Desviación típica",
+          "min": "Mínimo",
+          "max": "Máximo"
+        },
+        "reading": "El p bayesiano es la parte de las simulaciones con un valor mayor o igual que el real. Cerca de 0,5, el modelo reproduce bien ese rasgo de los datos; cerca de 0 o de 1, no lo reproduce."
+      },
+      "residuals": {
+        "heading": "Errores y autocorrelación",
+        "label": "Autocorrelación de los residuos por rezago, con la banda de ±1,96/√n",
+        "lag": "Rezago",
+        "explain": "Cada barra es la correlación entre el error de un periodo y el de tantos periodos antes como dice su rezago, en los residuos del ajuste final. Las líneas punteadas son ±1,96/√n (±{{band}}): dentro de ellas, la correlación es la que darían errores independientes.",
+        "ljungBox": "Ljung-Box con {{lags}} rezagos: p = {{p}}.",
+        "note": "Por qué importa: los intervalos suponen que el error de un periodo no anuncia el del siguiente. Con errores autocorrelacionados, un periodo alto suele seguir a otro alto, y los intervalos pueden quedar demasiado estrechos aunque la cobertura parezca buena.",
+        "coverageHeading": "Cobertura en validación",
+        "coverage": "De {{count}} pronósticos de validación, el consumo real cayó dentro del intervalo del 94 % en el {{c94}} y dentro del 90 % en el {{c90}}. La banda de alerta del 90 % de mínimos cuadrados cubrió el {{ml}}.",
+        "width": "Ancho medio del intervalo del 94 %: {{width}} {{unit}}.",
+        "reading": "Un p menor que 0,05 es evidencia de autocorrelación; uno mayor, no."
+      },
+      "comparison": {
+        "heading": "Mínimos cuadrados frente a bayesiano",
+        "metric": "Métrica",
+        "ml": "Mínimos cuadrados",
+        "bayes": "Bayesiano",
+        "wape": "Error típico de validación (WAPE)",
+        "mae": "Error absoluto medio de validación",
+        "mase": "MASE de validación",
+        "r2": "R² de validación",
+        "coverage90": "Cobertura del intervalo del 90 %",
+        "coverage94": "Cobertura del intervalo del 94 %",
+        "coefficients": "Coeficientes: media posterior [HDI del 94 %] y estimación de mínimos cuadrados",
+        "hdiCell": "{{mean}} [{{low}}; {{high}}]",
+        "dominated": "Con una previa difusa, los coeficientes bayesianos casi coinciden con los de mínimos cuadrados. Lo que el modelo bayesiano añade son las distribuciones y los intervalos.",
+        "notDominated": "La previa mueve los coeficientes bayesianos respecto a los de mínimos cuadrados: compárelos antes de elegir."
+      }
     }
   },
   "loads": {
