@@ -58,6 +58,14 @@ three baseline models of energy from production, from section 7 of
 `notebooks/further_search.ipynb`, trained on the host (`make models-train`)
 into `gold.baseline_models` (revision `0010`) and served by `/api/models`.
 
+**Bayesian energy models.** Their Bayesian counterparts (built 2026-11-02,
+[ADR 0013](docs/adr/0013-bayesian-counterparts-of-the-baseline-models.md),
+Proposed): the same three models with a posterior for every parameter and
+94 % intervals, trained on the host (`make models-bayes-train`) into files
+under `models/bayes/` (gitignored, no migration), served by
+`/api/bayesian-models` and drawn in the tab "Bayesianos" of "Modelos".
+`notebooks/eda_modelos_bayesianos.ipynb` diagnoses them from the stored files.
+
 **Web app.** `frontend/` is a React single-page app (TypeScript, Vite) that Caddy
 serves at `/`; Dash moved to `/dash/`. It is built in the increments of
 [docs/frontend-plan.md](docs/frontend-plan.md): increment 0 (decisions),
@@ -115,10 +123,10 @@ Definition-of-Done item is verified against a running stack.
 | Placeholder endpoint | `/api/kpis/summary` -> **501** with `code=not_implemented` for a signed-in caller (in the tests); 401 without a token |
 | `X-Request-Id` | Present and propagated |
 | `make check` | **Exit 0** on the code of increment 7 (2026-10-18): format, lint, mypy strict (134 files), bandit, pip-audit and `frontend-check` in one run; its tests were all skipped by a slow test container (265 skipped), so `make test` was run again alone on an idle machine (row below) |
-| `make frontend-check` | **Exit 0** (2026-10-18, increment 7) - Biome on 102 files, `tsc`, 368 Vitest tests in 17 files, production build of two pages (`preview.html` is not built), with the Power BI library in a file of its own (229 kB) |
+| `make frontend-check` | **Exit 0** (2026-10-18, increment 7) - Biome on 102 files, `tsc`, 368 Vitest tests in 17 files, production build of two pages (`preview.html` is not built), with the Power BI library in a file of its own (229 kB). On 2026-11-02 (the Bayesian tab) `tsc`, 466 Vitest tests in 22 files and the build passed; `biome ci .` fails only on the CRLF endings of the checkout (118 files, none of them new), every touched file passing Biome as LF |
 | Dashboard (2026-10-13) | With the two IDs empty, `GET /api/config` answers `"powerbi": null` and sign-in asks for the API's scope only. With them set, it carries the `powerbi` object, and a signed-out headless browser reaches Microsoft's sign-in page with both scopes and no error, from `:8080` and from the dev server. The built embedding module, run in headless Edge with made-up IDs and a text that is no token, loads Power BI's frame and receives its refusal. Caddy's headers are unchanged. **Not done by a session:** seeing the report as a signed-in user |
-| `make test` | **1,450 passed, 39 skipped** (38 minutes with the workbooks present, 2026-10-18, increment 7) |
-| Coverage | **95.57%** (threshold 70%) |
+| `make test` | **1,793 passed, 39 skipped** (16 minutes with the workbooks and the `bayes` and `analytics` extras present, 2026-11-02, the Bayesian models) |
+| Coverage | **95.65%** (threshold 70%; 92.62% before the Bayesian models' tests, 2026-11-02) |
 | `make test-integration` | **118 passed** against real TimescaleDB and MinIO, with the workbooks present (2026-10-07; not re-run on its own since) |
 | `make powerbi` | **Exit 0** in the stack: the bridge healthy on 127.0.0.1:5433; the login reads the reporting views from Windows through it, is refused on gold/silver and with a wrong password; `make powerbi-down` closes the port without touching the db container |
 | No Spanish anywhere | 0 hits (UTF-8-aware scan, 2026-09-19). Since then Spanish appears only as data: header texts and sheet names of the QAD exports, and the table and column names of the EQUS Silver layer. Three deliberate exceptions: `docs/equs_calculation_explained.es.md`, the Spanish translation of the non-technical explanation (asked for on 2026-10-08), `frontend/src/i18n/es.json`, the texts of the web app's interface (decided on 2026-10-12, ADR 0004), and the Spanish half of the bilingual quick start at the top of `README.md` (asked for on 2026-10-26) |
@@ -1105,6 +1113,82 @@ section 10 of [docs/frontend-plan.md](docs/frontend-plan.md), ADR 0008,
   test, start a TimescaleDB container by hand with a published port and run
   pytest with `DATABASE_URL` pointing at it: the fixtures use a reachable
   `DATABASE_URL` instead of starting their own.
+
+**Bayesian baseline models** (built 2026-10-29 to 2026-11-02, [ADR 0013](docs/adr/0013-bayesian-counterparts-of-the-baseline-models.md)):
+
+- **The least-squares models are untouched.** Same specs, windows and
+  validation folds (the trainer checks the folds against the periods the
+  least-squares model validated on); the Bayesian ones sit beside them.
+  `GET /api/bayesian-models`, `GET /api/bayesian-models/{model_key}` and
+  `POST /api/bayesian-models/{model_key}/forecast`, behind `models:view`, are
+  part of ADR 0012's exception to ADR 0007.
+- **`domain/bayesian_models.py` holds the meaning,** standard library only:
+  the priors (`PRIOR_SETS`, diffuse and tight, on the standardised scale),
+  the thresholds, every verdict (`Diagnostics.*_passed`,
+  `PpcStatistic.passed`/`side`, `ResidualCheck.independent`,
+  `BayesMetrics.coverage_checks`) and the forecast over the stored draws
+  (`forecast_from_draws`). The API carries the flags; the app shows ✓ or ✕
+  and compares nothing with a threshold.
+- **The forecast's terms are means over the served draws,** not the summary's
+  means over every draw, so the intercept and the contributions add up to
+  the prediction. A test keeps it so.
+- **Training runs on the host, on one process.** `make models-bayes-train`
+  needs the `bayes` and `analytics` extras. nutpie is the default sampler;
+  PyMC's own (`SAMPLER=pymc`) runs with `cores=1`: several processes on
+  Windows hung. Never sample with `cores>1` here. 4 chains × 1,000 draws +
+  1,000 tuning, seed 20261029; about 15 to 30 s a model.
+- **A model that did not converge is not stored** (`ConvergenceError`:
+  R-hat at most 1.01, bulk and tail ESS at least 400, no divergence, for the
+  final fit, every fold and the sensitivity fit). If one fails, stop and ask
+  the owner: priors and sampler settings are not tuned to make it pass.
+- **Only `adapters/pymc_bayesian_trainer.py` imports PyMC, nutpie or ArviZ**
+  (listed in `OPTIONAL_EXTRAS` of `test_architecture.py`). CI installs no
+  extras, so `tests/unit/test_pymc_bayesian_trainer.py` and
+  `tests/integration/test_pymc_bayesian_fit.py` skip there. The api image has
+  none of them, nor xarray.
+- **Files, not Gold.** `models/bayes/<key>/` holds `<stamp>.nc` (the audit:
+  chains, sampler statistics, prior, log-likelihood, predictive draws,
+  validation, sensitivity fit), `<stamp>.json` (the summary: 1,000 thinned
+  draws and a fixed noise vector) and `current.json` (both names with their
+  SHA-256). `adapters/file_bayesian_models.py` checks both hashes before
+  serving: a mismatch is `PosteriorUnavailableError`, a 503. It caches a model
+  by the files' size and modification time, so the first request after a
+  start hashes about 40 MB (about 14 s) and the next ones do not. compose
+  mounts `./models/bayes` read-only at `BAYES_MODELS_DIR`.
+- **The lock.** The `bayes` extra needs the uv override `cachetools>=5.3,<8`,
+  or it would downgrade a runtime pin. Relock with uv 0.12.17
+  (`uvx uv@0.12.17 lock`): a newer uv writes another lock revision.
+- **Known results (2026-10-30 models):** posterior means equal least squares
+  (OREC 4.79, F&A 16.77, daily 15.21 kWh/EQ); every coverage within its
+  binomial range; Ljung-Box p 0.19, 0.075, 0.25. **fa_diario's predictive
+  check fails on the minimum** (p = 0.002): the Normal likelihood simulates
+  days below zero. That is the model, not a bug; changing the likelihood is
+  another ADR.
+- **The synthetic fit test asserts what any seed gives:** each mean within
+  three posterior sd of the truth and every interval holding its
+  least-squares estimate. With its seed the days' estimate is 2.5 standard
+  errors from the truth by least squares too; do not "fix" that by asserting
+  the truth inside the 94 % interval.
+- **In the app** (`frontend/src/models/`): `ModelsTabs.tsx` (two links,
+  `aria-current`, `?modelo=` carried), `BayesianModelsPage.tsx` and one
+  component per panel, hand-drawn SVG (`svgPaths.ts`), `CheckMark.tsx` for
+  every verdict. `ScenarioPanel` and `ForecastChart` take structural props
+  (`ScenarioModel`, `ChartPoint`, `bandOf`, `texts`) so both tabs use them;
+  the least-squares tab passes what it passed before. Texts are
+  `models.bayes.*` of `es.json`; a statistic's name and failure sentence are
+  looked up in `models/texts.ts`.
+- **`es.json` grew past what `tsc` resolves for one parameter type.** A
+  function taking `t` typed as `ReturnType<typeof useTranslation>["t"]` hit
+  TS2589 ("excessively deep"). Type it as i18next's `TFunction`, as
+  `models/texts.ts` and `loads/ComparisonSummary.tsx` do.
+- **The notebook** reads the stored files only (it trains nothing) and saves
+  every figure as a 150-dpi PNG in `models/bayes/<key>/figures/`. Its inline
+  copies are 50-dpi JPEGs: `check-added-large-files` refuses a new file over
+  1,024 KB, and the full-size images made it 4.2 MB. `.venv` has ipykernel
+  but neither nbformat nor nbconvert. Run it without touching `.venv`:
+  `uvx --from nbconvert jupyter-nbconvert --execute --inplace` with a kernel
+  spec (in a scratch `JUPYTER_PATH`) whose `argv` is `.venv`'s Python. ruff
+  lints notebooks, docstrings included.
 
 **EQUS Bronze loader** (built 2026-10-07):
 
