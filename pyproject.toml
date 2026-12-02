@@ -59,7 +59,7 @@ dependencies = [
     "structlog>=24.4",
     "pyyaml>=6.0",
     "typer>=0.15",
-    "oauthlib>=4.0.0",
+    "oauthlib>=4.0.1",
 ]
 
 [project.optional-dependencies]
