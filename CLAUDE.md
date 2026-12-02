@@ -63,18 +63,20 @@ serves at `/`; Dash moved to `/dash/`. It is built in the increments of
 [docs/frontend-plan.md](docs/frontend-plan.md): increment 0 (decisions),
 increment 1 (the shell, with two empty sections) and increment 2 (sign-in with
 Microsoft Entra ID, and roles) are done. Increment 3 (the dashboard, with the
-embedded Power BI report) is built, and waits for the owner's checks in a
-signed-in browser. Increment 4 (the dataset specs, `GET /api/datasets` and the
-template of each) is built; [docs/dataset-specs.md](docs/dataset-specs.md) is
-its guide. Increment 5 (staging, the streaming upload, the checks of a file and
-the issues list, `/api/drafts` and the "Carga de datos" page) is built, and
-waits for the owner's checks in a signed-in browser. Increment 6 (the reasons
+embedded Power BI report) is built, and passed the owner's checks in a
+signed-in browser (reported 2026-12-02). Increment 4 (the dataset specs,
+`GET /api/datasets` and the template of each) is built;
+[docs/dataset-specs.md](docs/dataset-specs.md) is its guide. Increment 5
+(staging, the streaming upload, the checks of a file and the issues list,
+`/api/drafts` and the "Carga de datos" page) is built, and passed the owner's
+checks in a signed-in browser (reported 2026-12-02). Increment 6 (the reasons
 and Excel fix of every issue, the corrected file uploaded again and compared)
 is built, and passed the owner's checks in a signed-in browser on 2026-10-18;
 grid and form entry were dropped for every dataset, and increment 9 with them.
 Increment 7 (the commit of a draft into Bronze, its confirmation with a
 catalogue's difference, `/api/loads`, the history and the detail of a load) is
-built, and waits for the owner's checks in a signed-in browser. The decisions are in
+built, and passed the owner's checks in a signed-in browser (reported
+2026-12-02). The decisions are in
 [ADR 0004](docs/adr/0004-react-spa-entra-and-embedded-power-bi.md) (stack, Entra
 ID sign-in, embedded Power BI),
 [ADR 0005](docs/adr/0005-api-composition-root.md) (`api/deps.py` may import
@@ -1256,21 +1258,19 @@ All deliberate; each is explained where it lives.
 - **Phase 4 — KPI computation and Gold**: KPI service, computation and roll-up,
   coverage accounting, Gold repository, and `reporting` views of the energy
   KPIs for Power BI. It starts by removing the KPI endpoints (ADR 0007, which
-  lists the first steps). `README.md` still names "the KPI query endpoints" in
-  its roadmap: correct it with that first change, not before, because a README
-  edit forces a full reinstall in the images
+  lists the first steps). The README's roadmap already says so (updated
+  2026-12-02)
 - **Phase 5 — Analytics, alerting and reporting**: baseline regression, STL
   decomposition, anomaly and changepoint detection, SHAP attribution, notifiers,
   reports, full dashboards
 
 The web app has its own roadmap, in section 8 of
 [docs/frontend-plan.md](docs/frontend-plan.md): fourteen increments, of which 0
-to 2 are done, 3 (the dashboard page, with the embedded Power BI report) is
-built and waits for the owner's browser checks, 4 (the dataset specs) is
-built, 5 (staging, upload and the checks of a file) is built and waits for
-the owner's checks signed in, and 6 (the reasons and the corrected file) is
-built and passed them on 2026-10-18. Increment 7 (the commit and the history)
-is built and waits for the owner's checks signed in. Increment 9 (form and
+to 7 are done: 6 passed the owner's checks signed in on 2026-10-18, and 3 (the
+dashboard page, with the embedded Power BI report), 5 (staging, upload and the
+checks of a file) and 7 (the commit and the history) passed them by
+2026-12-02, as the owner reported that day. The README's roadmap has a table
+of the increments. Increment 9 (form and
 grid entry) was removed on 2026-10-18 (ADR 0009); its number is kept.
 Increment 8 is the checks against existing data.
 

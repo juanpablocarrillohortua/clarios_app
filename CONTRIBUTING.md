@@ -16,7 +16,7 @@ See the [Getting Started](README.md#-getting-started) section of the README. In
 short:
 
 ```bash
-git clone <repository-url> && cd clarios-energy
+git clone https://github.com/juanpablocarrillohortua/clarios_app.git && cd clarios_app
 cp .env.example .env
 make install
 make up

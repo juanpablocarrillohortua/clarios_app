@@ -1,5 +1,13 @@
 # Clarios Energy
 
+**Proyecto ganador de la competencia corporativa para estudiantes de la
+Universidad Externado de Colombia.**
+
+**Winner of the corporate competition for students of the Universidad
+Externado de Colombia.**
+
+![Clarios Energy en uso / Clarios Energy in use](docs/images/clarios-demo.gif)
+
 ## Quick start / Inicio rápido
 
 [Español](#español) · [English](#english)
@@ -23,8 +31,8 @@ powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
 
 1. Descargue el repositorio:
    ```bash
-   git clone https://github.com/clarios/clarios-energy.git
-   cd clarios-energy
+   git clone https://github.com/juanpablocarrillohortua/clarios_app.git
+   cd clarios_app
    ```
 2. Cree su archivo de configuración y complete las variables de la tabla de
    abajo:
@@ -170,8 +178,8 @@ powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
 
 1. Clone the repository:
    ```bash
-   git clone https://github.com/clarios/clarios-energy.git
-   cd clarios-energy
+   git clone https://github.com/juanpablocarrillohortua/clarios_app.git
+   cd clarios_app
    ```
 2. Create your settings file and fill in the variables in the table below:
    ```bash
@@ -311,9 +319,9 @@ operations engineers who need to know why last Tuesday cost more than the
 Tuesday before, and the data stewards in between who need to know exactly which
 spreadsheet cell produced a disputed number.
 
-[![CI](https://github.com/clarios/clarios-energy/actions/workflows/ci.yml/badge.svg)](https://github.com/clarios/clarios-energy/actions/workflows/ci.yml)
-[![Security](https://github.com/clarios/clarios-energy/actions/workflows/security.yml/badge.svg)](https://github.com/clarios/clarios-energy/actions/workflows/security.yml)
-[![Coverage](https://img.shields.io/badge/coverage-%E2%89%A570%25-brightgreen)](https://github.com/clarios/clarios-energy/actions/workflows/ci.yml)
+[![CI](https://github.com/juanpablocarrillohortua/clarios_app/actions/workflows/ci.yml/badge.svg)](https://github.com/juanpablocarrillohortua/clarios_app/actions/workflows/ci.yml)
+[![Security](https://github.com/juanpablocarrillohortua/clarios_app/actions/workflows/security.yml/badge.svg)](https://github.com/juanpablocarrillohortua/clarios_app/actions/workflows/security.yml)
+[![Coverage](https://img.shields.io/badge/coverage-%E2%89%A570%25-brightgreen)](https://github.com/juanpablocarrillohortua/clarios_app/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.12-blue)](https://www.python.org/downloads/release/python-3120/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Ruff](https://img.shields.io/badge/lint-ruff-261230)](https://docs.astral.sh/ruff/)
@@ -458,7 +466,7 @@ Full detail: **[docs/architecture.md](docs/architecture.md)**.
 ## Project structure
 
 ```
-clarios-energy/
+clarios_app/
 ├── .github/workflows/      CI, security scanning, image publishing
 ├── config/                 Declarative configuration, versioned with the code
 │   ├── kpis.yaml               KPI formulas, units, roll-up rules
@@ -529,8 +537,8 @@ powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
 ### Step 1 — Clone the repository
 
 ```bash
-git clone https://github.com/clarios/clarios-energy.git
-cd clarios-energy
+git clone https://github.com/juanpablocarrillohortua/clarios_app.git
+cd clarios_app
 ```
 
 ### Step 2 — Create your environment file
@@ -1166,6 +1174,8 @@ partitioning column in every unique constraint, their primary keys are composite
 
 ## 🗺 Roadmap
 
+✅ done · 🟡 partly built · ⬜ not started
+
 ### ✅ Phase 1 — Foundations *(complete)*
 
 Repository structure, `uv` tooling, `make` targets, multi-stage Docker images,
@@ -1181,28 +1191,74 @@ Entities and value objects, the canonical grid, equivalence factors, the pure KP
 formulas, the domain CLI, and reference-data seeding with synthetic sample data.
 Property tests with Hypothesis.
 
-### ⬜ Phase 3 — Ingestion adapters
+### 🟡 Phase 3 — Ingestion adapters
 
-Excel, ERP and historian adapters against the `EnergySource` port; MinIO and
-PostgreSQL repository implementations; the Pandera contracts; validation,
-consolidation and quarantine tasks; the Prefect flows; watermarks; and the upload
-and ingest endpoints.
+**Built**, ahead of the rest, for the equivalent batteries (EQUS):
 
-Built ahead of the rest for the equivalent-batteries work: the MinIO object
-storage adapter, the loader that lands the EQUS workbooks in Bronze
-(`energy equs load`, `energy equs load-all`), and the build that turns them into
-EQUS Silver (`energy equs build-silver`).
+- the MinIO object storage adapter;
+- the loader that lands the EQUS workbooks in Bronze (`energy equs load`,
+  `energy equs load-all`);
+- the build that turns them into EQUS Silver (`energy equs build-silver`);
+- the web app's upload path: a file is staged, checked, corrected in Excel and
+  committed into Bronze, for two datasets so far (`lineas_produccion` and
+  `qad_facturas`).
 
-### ⬜ Phase 4 — KPI computation and the Gold layer
+**To do:** the Excel, ERP and historian adapters of energy readings against the
+`EnergySource` port; the Pandera contracts; validation, consolidation and
+quarantine tasks; the Prefect flows; watermarks; and the device ingest endpoint.
+The energy workbooks are not loaded into the database yet.
 
-The KPI service, computation and roll-up tasks, coverage accounting, the Gold
-repository, and the KPI query endpoints.
+### 🟡 Phase 4 — KPI computation and the Gold layer
 
-### ⬜ Phase 5 — Analytics, alerting and reporting
+**Built:** EQUS Gold, that is, the equivalent batteries as views over Silver,
+six data-quality checks, the frozen monthly close, the date-range report and
+the refresh commands; and schema `reporting`, twelve read-only views for Power
+BI, published through a gateway and embedded in the web app's dashboard.
 
-Energy baseline regression, STL decomposition, anomaly and changepoint detection,
-SHAP deviation attribution, the notifier adapters, report generation, and the
-full Dash dashboards.
+**To do:** the energy KPIs. Figures reach people through Power BI only
+([ADR 0007](docs/adr/0007-figures-reach-people-through-power-bi.md)), so the
+phase starts by removing the API's KPI endpoints, then delivers the KPI service,
+its computation and roll-up and coverage accounting as new `reporting` views.
+Before it starts, the plant says how fresh energy figures must be.
+
+### 🟡 Phase 5 — Analytics, alerting and reporting
+
+**Built:** the energy baseline regression. Three models (OREC by month, F&A by
+month, F&A by day) from `notebooks/further_search.ipynb` are trained on the host
+(`make models-train`) into `gold.baseline_models`, served by `/api/models`, and
+shown in the web app's "Modelos" section
+([ADR 0012](docs/adr/0012-the-app-shows-the-energy-baseline-models.md)).
+
+**To do:** STL decomposition, anomaly and changepoint detection, SHAP deviation
+attribution, the notifier adapters, report generation, the full Dash
+dashboards, and retraining the models on a schedule once energy readings are
+loaded.
+
+### The web app
+
+The app people open at `/`, built in increments; section 8 of
+[docs/frontend-plan.md](docs/frontend-plan.md) is the full plan.
+
+| # | Increment | Status |
+|---|---|---|
+| 0 | Decisions and prerequisites | ✅ |
+| 1 | The app's shell | ✅ |
+| 2 | Sign-in with Microsoft Entra ID, and roles | ✅ |
+| 3 | The dashboard, with the embedded Power BI report | ✅ |
+| 4 | Dataset specs and an Excel template for each | ✅ |
+| 5 | Staging, upload and the checks of a file | ✅ |
+| 6 | The reason and Excel fix of every problem, and the corrected file | ✅ |
+| 7 | The commit into Bronze, and the history of loads | ✅ |
+| 8 | Checks against existing data | ⬜ |
+| 9 | Removed: data is entered and corrected in Excel ([ADR 0009](docs/adr/0009-data-is-entered-and-corrected-in-excel.md)) | — |
+| 10 | Update the figures after a load | ⬜ |
+| 11 | Rollback of a load | ⬜ |
+| 12 | The remaining datasets, and large files | ⬜ |
+| 13 | Hardening | ⬜ |
+
+Also in the app: the "Modelos" section, and an assistant on the dashboard that
+answers questions from the `reporting` views, on simulated data until the plant
+agrees ([ADR 0011](docs/adr/0011-the-assistant-reads-the-reporting-views.md)).
 
 ---
 

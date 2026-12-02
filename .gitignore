@@ -211,3 +211,7 @@ tests/fixtures/*
 # frontend/dist, is already covered by dist/ above.
 node_modules/
 frontend/coverage/
+
+# The full-size recording behind docs/images/clarios-demo.gif (about 1 GB:
+# GitHub refuses files over 100 MB). Only the shrunken copy is committed.
+docs/images/gif clarios readme.gif

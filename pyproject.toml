@@ -82,8 +82,8 @@ energy = "energy.__main__:main"
 equs-report = "energy.__main__:report_main"
 
 [project.urls]
-Documentation = "https://github.com/clarios/clarios-energy/tree/main/docs"
-Repository = "https://github.com/clarios/clarios-energy"
+Documentation = "https://github.com/juanpablocarrillohortua/clarios_app/tree/main/docs"
+Repository = "https://github.com/juanpablocarrillohortua/clarios_app"
 
 [dependency-groups]
 dev = [
